@@ -6,7 +6,7 @@ chapter: false
 pre: " <b> 4. </b> "
 ---
 
-During my internship, I participated in three events. Each one was a memorable experience that provided new, interesting, and useful knowledge, along with gifts and wonderful moments.
+During my internship, I participated in six events. Each one was a memorable experience that provided practical engineering insights, hands-on demos, and opportunities to connect with the AWS community.
 
 ### [Event 1](4.1-Event-1/)  
 &emsp;**Event Name:** FCAJ Community Day - June 2026  
@@ -36,5 +36,36 @@ During my internship, I participated in three events. Each one was a memorable e
 &emsp;**Date & Time:** July 25, 2026  
 
 &emsp;**Location:** 26th Floor, Bitexco Financial Tower, 2 Hai Trieu Street, Sai Gon Ward, Ho Chi Minh City, Vietnam
+
+&emsp;**Role:** Attendee  
+
+---
+
+### [Event 4](4.4-Event-4/)  
+&emsp;**Event Name:** AWS FCAJ Community Day - August 2026  
+
+&emsp;**Date & Time:** August 22, 2026  
+
+&emsp;**Recording:** [AWS FCAJ Community Day (YouTube)](https://www.youtube.com/watch?v=25BbjYNwewk)
+
+&emsp;**Role:** Attendee  
+
+---
+
+### [Event 5](4.5-Event-5/)  
+&emsp;**Event Name:** First Cloud AI Journey: Weekly Meet Up 24/10  
+
+&emsp;**Date & Time:** October 24, 2026  
+
+&emsp;**Recording:** [First Cloud AI Journey: Weekly Meet Up 24/10 (YouTube)](https://www.youtube.com/watch?v=dJiP5890kTg)
+
+&emsp;**Role:** Attendee  
+
+---
+
+### [Event 6](4.6-Event-6/)  
+&emsp;**Event Name:** AWS Re:Invent Watch and Build Party  
+
+&emsp;**Recording:** [AWS Re:Invent Watch and Build Party (YouTube)](https://www.youtube.com/watch?v=khOaNuF2U58)
 
 &emsp;**Role:** Attendee  

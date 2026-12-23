@@ -22,7 +22,7 @@ During implementation, the team encountered **403 Forbidden** errors caused by i
 
 ## Architecture Overview
 
-![Overview](/images/3-BlogsPosted/S3_Image_Architecture.png)
+![Overview](/images/Real-estate/3-BlogsPosted/S3_Image_Architecture.png)
 
 ## References
 

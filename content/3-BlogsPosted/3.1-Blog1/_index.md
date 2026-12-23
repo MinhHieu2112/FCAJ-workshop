@@ -23,7 +23,7 @@ After several rounds of research, testing, and optimization, the authentication 
 
 ## Architecture Overview
 
-![Overview](/images/3-BlogsPosted/Cognito_Auth_Architecture.png)
+![Overview](/images/Real-estate/3-BlogsPosted/Cognito_Auth_Architecture.png)
 
 ## References
 

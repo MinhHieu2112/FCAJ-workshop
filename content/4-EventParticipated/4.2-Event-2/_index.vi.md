@@ -37,7 +37,7 @@ Một điểm em ấn tượng là tinh thần **"Pay it Forward"** của cộng
 
 #### 2. Thực trạng thị trường tuyển dụng Cloud/AI
 
-![Part-1](/images/4-EventParticipated/Event_2/Part-1.png)
+![Part-1](/images/Real-estate/4-EventParticipated/Event_2/Part-1.png)
 ***Hình 2: Phần chia sẻ của anh Nguyễn Gia Hưng.***
 
 Phần chia sẻ của **anh Nguyễn Gia Hưng** tập trung nhiều vào yêu cầu của thị trường tuyển dụng và cách sinh viên chuẩn bị cho sự nghiệp Cloud.
@@ -48,7 +48,7 @@ Anh cũng chia sẻ về **Hidden Job Market**, trong đó nhiều cơ hội vi�
 
 #### 3. Enterprise Cloud Architecture và bài toán triển khai thực tế
 
-![Part-2](/images/4-EventParticipated/Event_2/Part-2.png)
+![Part-2](/images/Real-estate/4-EventParticipated/Event_2/Part-2.png)
 ***Hình 3: Phần chia sẻ của đại diện Cloud Kinetics.***
 
 Phần trình bày từ **đại diện Cloud Kinetics** giúp em có cái nhìn rõ hơn về cách Cloud được áp dụng trong các doanh nghiệp lớn.
@@ -59,7 +59,7 @@ Các doanh nghiệp trong lĩnh vực tài chính, ngân hàng, bảo hiểm và
 
 #### 4. Tư duy giải quyết vấn đề và phát triển sự nghiệp
 
-![Part-3](/images/4-EventParticipated/Event_2/Part-3.png)
+![Part-3](/images/Real-estate/4-EventParticipated/Event_2/Part-3.png)
 ***Hình 4: Phần chia sẻ của chị Như về tư duy giải quyết vấn đề.***
 
 Một bài học em thấy khá hữu ích là khi gặp một vấn đề kỹ thuật hoặc cần hỏi người có kinh nghiệm, không nên chỉ đưa ra một câu hỏi quá chung chung. Thay vào đó, cần xác định vấn đề, đưa ra **assumption**, thử phân tích nguyên nhân và sau đó đặt câu hỏi cụ thể. Cách tiếp cận này giúp người hỗ trợ hiểu nhanh vấn đề và đưa ra hướng giải quyết phù hợp hơn.
@@ -116,7 +116,7 @@ Sau sự kiện, em có ba thay đổi chính trong cách nhìn về Cloud:
 - **Về cách làm việc:** Khi gặp vấn đề cần phân tích và đưa ra assumption trước khi đặt câu hỏi.
 - **Về sự nghiệp:** Cần kết hợp giữa năng lực chuyên môn, networking và sự kiên trì trong quá trình học tập.
 
-![Meeting](/images/4-EventParticipated/Event_2/Meeting.jpeg)
+![Meeting](/images/Real-estate/4-EventParticipated/Event_2/Meeting.jpeg)
 
 ***Hình 5: Hình ảnh tập thể chụp cùng các diễn giả sự kiện.***
 

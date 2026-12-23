@@ -24,7 +24,7 @@ During development, the team encountered several challenges, including configuri
 
 ## Architecture Overview
 
-![Overview](/images/3-BlogsPosted/Amazon_Location_Architecture.png)
+![Overview](/images/Real-estate/3-BlogsPosted/Amazon_Location_Architecture.png)
 
 ## References
 

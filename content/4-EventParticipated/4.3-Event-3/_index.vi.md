@@ -45,7 +45,7 @@ Trong chương trình, các đội thi trình bày nhiều ý tưởng ứng d�
 
 Nhóm tập trung giải quyết những bất tiện trong quy trình đặt hàng trực tuyến. Theo nhóm, người dùng thường phải trải qua nhiều bước như đăng ký tài khoản, nhập thông tin thanh toán và tìm kiếm món ăn qua nhiều giao diện khác nhau, làm giảm trải nghiệm sử dụng.
 
-![Overview](/images/4-EventParticipated/Event_3/oneTeam.png)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/oneTeam.png)
 ***Hình 1. Kiến trúc AWS mà đội thi xây dựng.***
 
 Để giải quyết vấn đề này, nhóm xây dựng một AI Agent có khả năng hỗ trợ người dùng đặt hàng thông qua hội thoại tự nhiên. Một số điểm nổi bật của giải pháp gồm:
@@ -60,7 +60,7 @@ Giải pháp cho thấy Agentic AI có thể đóng vai trò như một trợ l�
 
 Một nhóm khác lựa chọn bài toán hỗ trợ phân tích dữ liệu và lập báo cáo tự động cho Data Analyst. Mục tiêu của nhóm là giảm thời gian thực hiện các công việc lặp lại và hỗ trợ quá trình ra quyết định.
 
-![Overview](/images/4-EventParticipated/Event_3/Data-analysis.png)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/Data-analysis.png)
 ***Hình 2. Kiến trúc AWS mà đội thi xây dựng.***
 
 Giải pháp được xây dựng theo mô hình Proof of Concept (POC), trong đó AI Agent có khả năng:
@@ -74,7 +74,7 @@ Qua phần trình bày, nhóm cho thấy Agentic AI không chỉ hỗ trợ tự
 #### 3. Ứng dụng Agentic AI theo dõi lưu lượng khách hàng
 Nhóm tập trung xây dựng giải pháp giải quyết vấn đề theo dõi lưu lượng hành khách ra vào ở các khu vực công ty, hãng sân bay.
 
-![Overview](/images/4-EventParticipated/Event_3/Guest.png)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/Guest.png)
 ***Hình 3. Kiến trúc AWS mà đội thi xây dựng.***
 
 - Kiến trúc sử dụng Amazon Kinesis Video Streams để tiếp nhận dữ liệu hình ảnh từ camera và đưa vào môi trường xử lý trên AWS. 
@@ -125,7 +125,7 @@ Sau khi tham gia sự kiện, em rút ra một số bài học cho bản thân:
 
 ***Hình 4. Toàn cảnh sự kiện FCAJ x Agentic AI Build Week.***
 
-![Overview](/images/4-EventParticipated/Event_3/Meeting.jpeg)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/Meeting.jpeg)
 ***Hình 5. Hình chụp tập thể cùng các đội thi Hackathon***
 
 ## Kết luận

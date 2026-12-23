@@ -63,5 +63,5 @@ Khi triển khai các giải pháp AI như Amazon Q Business hay Model Context P
 * **Phương pháp tính toán:** Cần căn cứ vào lượng người dùng thực tế (ví dụ: 500 nhân viên) và dung lượng dữ liệu truy xuất trung bình mỗi tháng (GB/tháng) để đưa ra bài toán kinh tế chính xác trước khi bấm nút triển khai trên AWS.
 
 ## 4. Hình ảnh tham gia sự kiện
-![Overview](/images/4-EventParticipated/Event_1/Meeting.jpeg)
+![Overview](/images/Real-estate/4-EventParticipated/Event_1/Meeting.jpeg)
 ***Hình 1: Hình ảnh tại sự kiện FCAJ Community Day - June 2026.***

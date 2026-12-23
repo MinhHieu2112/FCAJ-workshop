@@ -37,7 +37,7 @@ One of the most impressive highlights was the **"Pay it Forward"** spirit of the
 
 #### 2. Current state of the Cloud/AI hiring market
 
-![Part-1](/images/4-EventParticipated/Event_2/Part-1.png)
+![Part-1](/images/Real-estate/4-EventParticipated/Event_2/Part-1.png)
 ***Figure 2. Presentation by Mr. Nguyen Gia Hung.***
 
 The presentation by **Mr. Nguyen Gia Hung** focused heavily on industry hiring requirements and how students can prepare for a cloud engineering career.
@@ -48,7 +48,7 @@ He also introduced the **Hidden Job Market**, highlighting that many job opportu
 
 #### 3. Enterprise cloud architecture and practical implementation
 
-![Part-2](/images/4-EventParticipated/Event_2/Part-2.png)
+![Part-2](/images/Real-estate/4-EventParticipated/Event_2/Part-2.png)
 ***Figure 3. Presentation by the Cloud Kinetics representative.***
 
 The presentation from the **Cloud Kinetics representative** offered a clear perspective on how cloud computing is applied across large enterprises.
@@ -59,7 +59,7 @@ Designing enterprise cloud architecture requires balancing system requirements, 
 
 #### 4. Problem-solving mindset and career development
 
-![Part-3](/images/4-EventParticipated/Event_2/Part-3.png)
+![Part-3](/images/Real-estate/4-EventParticipated/Event_2/Part-3.png)
 ***Figure 4. Presentation by Ms. Nhu on problem-solving mindset.***
 
 A key lesson shared was the approach to asking technical questions. When facing an obstacle, engineers should avoid vague questions. Instead, they should define the problem, state explicit **assumptions**, analyze potential root causes, and ask focused questions.
@@ -104,7 +104,7 @@ Presentations across Swinburne, AWS, Cloud Kinetics, and Renova Cloud provided m
 - **Methodology:** Analyze context and state clear assumptions before asking for technical support.
 - **Career:** Combine technical proficiency, networking, and continuous learning.
 
-![Meeting](/images/4-EventParticipated/Event_2/Meeting.jpeg)
+![Meeting](/images/Real-estate/4-EventParticipated/Event_2/Meeting.jpeg)
 
 ***Figure 5. Group photo with speakers and participants.***
 

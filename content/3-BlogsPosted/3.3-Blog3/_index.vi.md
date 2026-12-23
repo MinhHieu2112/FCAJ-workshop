@@ -24,7 +24,7 @@ Trong quá trình phát triển, em gặp một số khó khăn như cấu hình
 
 ## Hình ảnh minh họa
 
-![Overview](/images/3-BlogsPosted/Amazon_Location_Architecture.png)
+![Overview](/images/Real-estate/3-BlogsPosted/Amazon_Location_Architecture.png)
 
 ## Tham khảo
 

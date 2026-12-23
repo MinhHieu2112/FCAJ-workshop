@@ -70,5 +70,5 @@ When deploying enterprise AI solutions such as **Amazon Q Business** or an **MCP
 - **Capacity planning:** Infrastructure costs should be estimated based on the expected number of users and projected monthly data transfer before deploying the solution in production.
 
 ## 4. Event photos
-![Overview](/images/4-EventParticipated/Event_1/Meeting.jpeg)
+![Overview](/images/Real-estate/4-EventParticipated/Event_1/Meeting.jpeg)
 ***Figure 1. Group photo at the FCAJ Community Day - June 2026 event.***

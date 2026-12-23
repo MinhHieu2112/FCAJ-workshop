@@ -8,23 +8,10 @@ pre: " <b> 5. </b> "
 
 #### Tổng quan
 
-Trong bài thực hành này, bạn sẽ xây dựng và triển khai **Hệ thống quản lý bất động sản cho thuê** (Real Estate Rental Management System) với kiến trúc thực tế:
+Mục này tổng hợp các bài thực hành (hands-on workshop) chi tiết, ghi lại toàn bộ quá trình thiết kế kiến trúc, triển khai và vận hành từng dự án thực tập trên AWS. Mỗi workshop đều hướng dẫn từng bước từ khâu khởi tạo hạ tầng, tích hợp dịch vụ, tự động hóa CI/CD cho đến dọn dẹp tài nguyên an toàn để bạn có thể tự tái lập hệ thống từ đầu.
 
-- **Frontend Next.js** – Triển khai trên **Vercel** (`https://real-estate-client-one-eta.vercel.app`) chạy trên giao thức **HTTPS**.
-- **Backend NestJS** – Đóng gói container Docker chạy trên **Amazon EC2** lắng nghe nội bộ tại cổng **4000**.
-- **Elastic IP & DuckDNS** – Gán Elastic IP cố định cho EC2 và trỏ tên miền **DuckDNS** (`https://nestro.duckdns.org`) về địa chỉ IP này.
-- **Caddy Web Server** – Chạy làm Reverse Proxy trên EC2, tự động cấp phát và gia hạn chứng chỉ SSL/TLS (HTTPS) cho `https://nestro.duckdns.org` và chuyển tiếp lưu lượng đến backend Docker.
-- **Xử lý Mixed Content & CORS** – Giải quyết triệt để lỗi Mixed Content khi frontend HTTPS gọi API, đồng thời cấu hình CORS linh hoạt trong NestJS với biến môi trường `CORS_ORIGIN`.
-- **Amazon RDS (PostgreSQL + PostGIS)** – Cơ sở dữ liệu quan hệ lưu trữ dữ liệu ứng dụng và không gian tọa độ bất động sản.
-- **Amazon Cognito, S3 & SES** – Xác thực người dùng, lưu trữ ảnh media qua presigned URL và gửi email tự động.
-- **GitHub Actions & CloudWatch** – Tự động hóa CI/CD và giám sát hệ thống.
+**[5.1 Rentiful](5.1-Rentiful/)**  
+Hướng dẫn triển khai hoàn chỉnh cho nền tảng cho thuê bất động sản tích hợp tìm kiếm theo vị trí địa lý và quản lý hình ảnh. Bạn sẽ xây dựng mô hình tách rời (decoupled)—lưu trữ giao diện **Next.js** trên Vercel và backend **NestJS** đóng gói bằng Docker trên **Amazon EC2** (qua Caddy HTTPS)—kết nối với **Amazon RDS** (PostgreSQL + PostGIS), **Cognito**, **S3**, **Amazon Location Service**, tự động hóa bằng **GitHub Actions CI/CD** và giám sát qua **CloudWatch**.
 
-#### Nội dung bài lab
-
-1. [Nền tảng mạng & phân quyền IAM](5.1-Network-IAM-Foundation/)
-2. [Cấu hình & lưu trữ dữ liệu](5.2-Configuration-Storage/)
-3. [Triển khai máy chủ & backend](5.3-Compute-Backend/)
-4. [Bảo mật & xác thực người dùng](5.4-Security-authentication/)
-5. [Định tuyến tên miền DuckDNS, Caddy HTTPS & CORS](5.5-Routing-Domain-SSL/)
-6. [Tự động hóa CI/CD & giám sát](5.6-DevOps-Observability/)
-7. [Dọn dẹp tài nguyên](5.7-Cleanup/)
+**[5.2 Cartograph](5.2-Cartograph/)**  
+Hướng dẫn chuyên sâu cách triển khai nền tảng trực quan hóa phụ thuộc mã nguồn và hỏi đáp repository tích hợp AI. Workshop đi sâu vào việc thiết kế kiến trúc AWS tách rời đa vùng khả dụng (multi-AZ) để vận hành luồng phân tích tĩnh cùng AI agent **LangGraph** có lưu trạng thái—lần lượt qua các bước thiết kế kiến trúc, triển khai **ECS Fargate**, **ALB**, **SQS**, **Lambda**, **S3**, **DynamoDB**, tự động hóa build/deploy qua **ECR** và dọn dẹp tài nguyên để tối ưu chi phí.

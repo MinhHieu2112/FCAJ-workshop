@@ -10,4 +10,6 @@ pre: " <b> 2. </b> "
 
 List of topics in the proposal section:
 
-[2.1. Rentiful - Rental property management application](2.1-Project/)
+[2.1. Rentiful](2.1-Real-estate/)
+
+[2.2. Cartograph](2.2-Cartograph/)

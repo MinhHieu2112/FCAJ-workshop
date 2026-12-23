@@ -21,7 +21,7 @@ Trong quá trình triển khai, em đã giải quyết vấn đề lỗi **403 F
 
 ## Hình ảnh minh họa
 
-![Overview](/images/3-BlogsPosted/S3_Image_Architecture.png)
+![Overview](/images/Real-estate/3-BlogsPosted/S3_Image_Architecture.png)
 
 ## Tham khảo
 

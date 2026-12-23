@@ -23,7 +23,7 @@ Sau quá trình tìm hiểu, thử nghiệm và tối ưu, cơ chế xác thực
 
 ## Hình ảnh minh họa
 
-![Overview](/images/3-BlogsPosted/Cognito_Auth_Architecture.png)
+![Overview](/images/Real-estate/3-BlogsPosted/Cognito_Auth_Architecture.png)
 
 ## Tham khảo
 

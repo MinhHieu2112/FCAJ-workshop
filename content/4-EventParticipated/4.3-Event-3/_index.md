@@ -45,7 +45,7 @@ Throughout the event, participating teams introduced various Agentic AI solution
 
 The team focused on improving the online ordering experience. According to the team, users often need to register an account, provide payment information, and navigate multiple menus before completing an order, resulting in unnecessary friction.
 
-![Overview](/images/4-EventParticipated/Event_3/oneTeam.png)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/oneTeam.png)
 ***Figure 1. AWS architecture presented by the team.***
 
 To address this problem, the team developed an AI Agent capable of assisting users through natural conversations. Key features included:
@@ -60,7 +60,7 @@ The presentation demonstrated how Agentic AI can act as a virtual assistant that
 
 Another team focused on helping Data Analysts automate repetitive reporting and data analysis tasks. The objective was to reduce manual work while supporting better decision-making.
 
-![Overview](/images/4-EventParticipated/Event_3/Data-analysis.png)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/Data-analysis.png)
 ***Figure 2. AWS architecture presented by the data analysis team.***
 
 The proposed Proof of Concept (PoC) included the following capabilities:
@@ -75,7 +75,7 @@ The presentation showed how Agentic AI can collaborate with human analysts to im
 
 A third team focused on building a solution for tracking passenger foot traffic in corporate locations and airport facilities.
 
-![Overview](/images/4-EventParticipated/Event_3/Guest.png)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/Guest.png)
 ***Figure 3. AWS architecture presented by the traffic tracking team.***
 
 - The architecture utilizes Amazon Kinesis Video Streams to ingest camera feed imagery into the AWS processing pipeline.
@@ -126,7 +126,7 @@ After attending the event, I drew several conclusions:
 
 ***Figure 4. Overview of the FCAJ x Agentic AI Build Week event.***
 
-![Overview](/images/4-EventParticipated/Event_3/Meeting.jpeg)
+![Overview](/images/Real-estate/4-EventParticipated/Event_3/Meeting.jpeg)
 
 ***Figure 5. Group photo with the participating Hackathon teams.***
 
