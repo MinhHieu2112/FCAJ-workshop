@@ -6,19 +6,13 @@ chapter: false
 pre: " <b> 4. </b> "
 ---
 
-Cartograph automates container builds and ECS Fargate deployments for `cartograph-agent` via `.github/workflows/deploy-agent.yml`. Any push to `main` modifying `cartograph-agent/**` or the workflow file itself (or a manual `workflow_dispatch`) cross-compiles an ARM64 image, pushes it to Amazon ECR, and triggers a rolling deployment on ECS.
+With ECR and ECS Fargate in place, every subsequent change to `cartograph-agent/` should ship through CI rather than manual local Docker builds. `.github/workflows/deploy-agent.yml` watches pushes to `main` touching `cartograph-agent/**` or the workflow file itself (or manual `workflow_dispatch` runs), cross-compiles the `linux/arm64` image, pushes it to ECR, and rolls the ECS Fargate service.
 
 ---
 
-### Step 1 — Inspect the CI/CD workflow
+### Step 1 — Understand the deployment workflow
 
-**Objective**
-
-Verify every environment variable, AWS resource identifier, and deployment command defined in `.github/workflows/deploy-agent.yml`.
-
-**Instructions**
-
-Review the workflow in your cloned repository:
+Open `.github/workflows/deploy-agent.yml` in your cloned repo and confirm its environment block matches the resources you created in Module `3`:
 
 ```yaml
 name: Build & Deploy Cartograph Agent (ECR + ECS)
@@ -39,36 +33,30 @@ env:
   ECS_SERVICE: cartograph-agent-fargate
 ```
 
-The job executes seven steps on `ubuntu-latest`:
+The `ubuntu-latest` job walks through seven steps:
 
 1. **Checkout code:** `actions/checkout@v4`.
-2. **Configure AWS credentials:** `aws-actions/configure-aws-credentials@v4` reading `secrets.AWS_ACCESS_KEY_ID` and `secrets.AWS_SECRET_ACCESS_KEY`.
+2. **Configure AWS credentials:** `aws-actions/configure-aws-credentials@v4` loading `secrets.AWS_ACCESS_KEY_ID` and `secrets.AWS_SECRET_ACCESS_KEY`.
 3. **Login to Amazon ECR:** `aws-actions/amazon-ecr-login@v2`.
-4. **Set up QEMU:** `docker/setup-qemu-action@v3` for ARM64 emulation on `ubuntu-latest`.
+4. **Set up QEMU:** `docker/setup-qemu-action@v3` so an x86_64 runner can compile ARM64 containers.
 5. **Set up Docker Buildx:** `docker/setup-buildx-action@v3`.
-6. **Build and push ARM64 image to ECR:** `docker/build-push-action@v6` (`context: ./cartograph-agent`, `platforms: linux/arm64`, pushing `:latest` and `:${{ github.sha }}` with `type=gha` cache).
+6. **Build and push ARM64 image to ECR:** `docker/build-push-action@v6` (`context: ./cartograph-agent`, `platforms: linux/arm64`, tagging `:latest` and `:${{ github.sha }}` with `type=gha` layer caching).
 7. **Force new deployment on ECS Fargate:** Runs `aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment --region "$AWS_REGION"`.
 
-*(Note: Because the workflow runs `--force-new-deployment` against the existing Task Definition rather than registering a new revision, your ECS Task Definition must reference the `:latest` image tag in ECR. If you deploy in a region other than `us-east-1`, update `AWS_REGION` in `.github/workflows/deploy-agent.yml`.)*
+Notice the workflow calls `--force-new-deployment` instead of registering a new Task Definition revision each time. That is why the Task Definition in Step `3.5` points to `:latest` in ECR—updating `:latest` and forcing a deployment pulls the fresh image into a rolling replacement task. If your resources live outside `us-east-1`, update `AWS_REGION` in `.github/workflows/deploy-agent.yml`.
 
 ---
 
-### Step 2 — Configure GitHub Actions credentials (IAM role or Secrets)
+### Step 2 — Configure GitHub Actions credentials
 
-**Objective**
-
-Grant GitHub Actions minimum permissions to push images to `cartograph-agent` in ECR and update `cartograph-agent-fargate` in ECS.
-
-**Instructions**
-
-The committed `.github/workflows/deploy-agent.yml` references two GitHub Secrets verbatim:
+Out of the box, `.github/workflows/deploy-agent.yml` expects two GitHub Repository Secrets:
 
 | Secret name | Value / Purpose |
 | --- | --- |
 | `AWS_ACCESS_KEY_ID` | Access key ID for a scoped CI/CD IAM user |
 | `AWS_SECRET_ACCESS_KEY` | Secret access key for that IAM user |
 
-Attach only the minimal ECR push + ECS update policy below to your CI/CD IAM identity:
+Scope the CI/CD IAM identity strictly to ECR pushes and updating that single ECS service:
 
 ```json
 {
@@ -100,24 +88,17 @@ Attach only the minimal ECR push + ECS update policy below to your CI/CD IAM ide
 }
 ```
 
-1. Open your GitHub repository → **Settings → Secrets and variables → Actions → Repository secrets**.
-2. Add `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+Add `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` under your GitHub repository's **Settings → Secrets and variables → Actions → Repository secrets**.
 
 {{% notice tip %}}
-**Recommended hardening (GitHub OIDC):** To avoid storing static AWS keys in GitHub Secrets, create an AWS IAM OIDC Identity Provider (`token.actions.githubusercontent.com`), bind a role trust policy to `repo:<YOUR_GITHUB_USER>/Cartograph:ref:refs/heads/main`, add `permissions: { id-token: write, contents: read }` to `.github/workflows/deploy-agent.yml`, and replace `aws-access-key-id` / `aws-secret-access-key` with `role-to-assume: arn:aws:iam::<ACCOUNT_ID>:role/<OIDC_DEPLOY_ROLE>`.
+**Hardening with GitHub OIDC:** If you want to avoid static IAM keys altogether, create an IAM OIDC Identity Provider for `token.actions.githubusercontent.com`, bind its trust policy to `repo:<YOUR_GITHUB_USER>/Cartograph:ref:refs/heads/main`, add `permissions: { id-token: write, contents: read }` to `.github/workflows/deploy-agent.yml`, and swap `aws-access-key-id` / `aws-secret-access-key` for `role-to-assume: arn:aws:iam::<ACCOUNT_ID>:role/<OIDC_DEPLOY_ROLE>`.
 {{% /notice %}}
 
 ---
 
-### Step 3 — Trigger and verify an automated deployment
+### Step 3 — Run and verify an automated deployment
 
-**Objective**
-
-Push a small change under `cartograph-agent/`, monitor the GitHub Actions run, and confirm the updated container reaches `RUNNING` on ECS Fargate.
-
-**Instructions**
-
-1. Make a harmless edit inside `cartograph-agent/` (for example, append a comment line to `cartograph-agent/README.md`) and push to `main`:
+Push a harmless edit inside `cartograph-agent/` (for instance, adding a note line to `cartograph-agent/README.md`) to trigger the workflow, or trigger it manually via **GitHub → Actions → Build & Deploy Cartograph Agent (ECR + ECS) → Run workflow**:
 
 ```bash
 git add cartograph-agent/README.md
@@ -125,20 +106,14 @@ git commit -m "chore(agent): verify ECR and ECS deploy workflow"
 git push origin main
 ```
 
-*(Alternatively, run the workflow manually from **GitHub → Actions → Build & Deploy Cartograph Agent (ECR + ECS) → Run workflow**.)*
-
-2. Open **GitHub → Actions** and watch the `build-and-deploy` job complete all steps.
-
-**Verification**
+Watch the `build-and-deploy` job finish in **GitHub → Actions**, then confirm both the new commit-SHA tag in ECR and the ECS rollout:
 
 ```bash
-# 1. Confirm the commit SHA tag exists in ECR
 aws ecr describe-images \
   --repository-name cartograph-agent \
   --region "$AWS_REGION" \
   --query "sort_by(imageDetails, &imagePushedAt)[-1].{Tags:imageTags,PushedAt:imagePushedAt}"
 
-# 2. Confirm ECS Fargate deployment completed and ALB health check passes
 aws ecs describe-services \
   --cluster cartograph-cluster \
   --services cartograph-agent-fargate \
@@ -148,4 +123,4 @@ aws ecs describe-services \
 curl -s "http://<ALB_DNS>/ok"
 ```
 
-Expected result: ECR shows both `latest` and the new commit SHA tag, the primary ECS deployment shows `Rollout: COMPLETED` with `Running: 1`, and `/ok` returns `{"ok":true}`.
+You should see the latest push carrying both `latest` and the commit SHA, the primary ECS deployment reporting `Rollout: COMPLETED` with `Running: 1`, and `/ok` returning `{"ok":true}`.

@@ -1,18 +1,18 @@
 ---
 title: "Tự đánh giá"
-date: 2026-08-06
+date: 2026-12-23
 weight: 6
 chapter: false
 pre: " <b> 6. </b> "
 ---
 
-Trong suốt thời gian thực tập tại **Công ty TNHH Amazon Web Services Việt Nam** với vị trí **Workforce Bootcamp - First Cloud AI Journey** từ ngày **22/06/2026** đến ngày **15/08/2026**, em đã có cơ hội học hỏi, rèn luyện và áp dụng kiến thức đã được trang bị tại trường vào môi trường làm việc thực tế tiêu chuẩn quốc tế.  
+Trong suốt thời gian thực tập tại **Công ty TNHH Amazon Web Services Việt Nam** với vị trí **Workforce Bootcamp - First Cloud AI Journey** từ tháng **09/2026** đến tháng **12/2026**, em đã có cơ hội học hỏi và áp dụng kiến thức đã được trang bị tại trường vào môi trường làm việc thực tế tiêu chuẩn quốc tế.  
 
-Em đã tham gia chương trình đào tạo chuyên sâu và thực hiện dự án **Hệ thống quản lý bất động sản cho thuê (Real Estate Rental Management System)** tích hợp các dịch vụ điện toán đám mây AWS tiêu chuẩn doanh nghiệp (Amazon Cognito, Amazon S3, Amazon Location Service), qua đó nâng cao rõ rệt kỹ năng thiết kế kiến trúc hệ thống, phát triển ứng dụng Fullstack (NestJS & Next.js), tư duy giải quyết vấn đề và tác phong làm việc chuyên nghiệp.
+Em đã tham gia chương trình đào tạo chuyên sâu và thực hiện dự án **Hệ thống phân tích mã nguồn mở (Open-source Code Analysis System)** tích hợp các dịch vụ điện toán đám mây AWS tiêu chuẩn doanh nghiệp, qua đó nâng cao kỹ năng thiết kế kiến trúc hệ thống, phát triển ứng dụng Fullstack (NestJS & Next.js), tư duy giải quyết vấn đề và tác phong làm việc chuyên nghiệp.
 
 Về tác phong, em luôn tuân thủ nội quy công ty, hoàn thành công việc đúng hạn và tích cực chủ động trao đổi với các mentor và đồng nghiệp để nâng cao hiệu quả dự án.
 
-Để phản ánh một cách khách quan quá trình thực tập 2 tháng vừa qua, em xin tự đánh giá bản thân dựa trên các tiêu chí dưới đây:
+Để phản ánh một cách khách quan quá trình thực tập 3 tháng vừa qua, em xin tự đánh giá bản thân dựa trên các tiêu chí dưới đây:
 
 | STT | Tiêu chí                            | Mô tả                                                                                            | Tốt | Khá | Trung bình |
 | --- | ----------------------------------- | ------------------------------------------------------------------------------------------------ | --- | --- | ---------- |

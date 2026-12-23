@@ -8,74 +8,68 @@ pre: " <b> 2.2. </b> "
 
 ### 1. Problem statement
 
-Modern engineering teams increasingly ship code generated across multiple AI-assisted sessions that no single developer has read end-to-end. Over time, repositories accumulate unchosen structural complexity: multi-layer barrel re-exports, high fan-in utility modules, and hidden cross-module dependencies.
+When a TypeScript or JavaScript codebase grows beyond a few dozen files—especially when large parts of it are written across separate AI coding sessions—nobody on the team holds the full file structure in their head anymore. Answering simple questions like what imports a helper, what breaks if a module changes, or why file A pulls in file B means jumping through barrel `index.ts` re-exports one file at a time.
 
-Key limitations include:
-- **Structural blindness at scale:** Answering basic dependency questions (*what does this file import, what depends on it, what breaks if it changes*) manually breaks down once a codebase grows beyond a few dozen files.
-- **Unreliable AI-only code maps:** Asking an LLM to infer repository architecture directly without static verification introduces hallucinated edges and missed imports, making the resulting diagram untrustworthy for refactoring decisions.
-- **Lack of shared organization context:** Individual local diagrams are ephemeral and hard to share across teams; engineers joining a project need a persistent, organization-scoped dependency map rather than re-analyzing the codebase individually.
+Relying purely on an LLM to summarize repository structure does not solve this either. Without deterministic static parsing, models miss alias imports or invent connections that do not exist, and an architecture diagram that is only mostly right cannot be trusted during refactoring. On top of that, local diagrams generated on one developer's laptop are hard to share when new teammates join an organization.
 
 ---
 
 ### 2. Solution
 
-**Cartograph** is a developer intelligence platform built around a **deterministic-first principle**: every node, dependency edge, blast radius, and shortest dependency path is computed from static Abstract Syntax Tree (AST) parsing (`ts-morph`), while AI operates strictly as a grounded explanation and reasoning layer over verified graph data.
+Cartograph builds an interactive dependency map directly from static analysis and uses AI strictly as an explanation and Q&A layer over verified graph data. Every node, edge, blast radius, and shortest dependency path comes from parsing the code rather than LLM guesses.
 
-Core features include:
-- **Deterministic AST parsing & coverage reporting:** A standalone `ts-morph` parser scans public TypeScript/JavaScript repositories, resolves relative imports, `tsconfig` aliases, monorepo workspaces, `.js`-to-`.ts` ESM mappings, re-exports, dynamic `import()`, `require()`, and `type-only` edges, while explicitly reporting unresolved imports and coverage reasons.
-- **Interactive dependency canvas:** A three-column workspace built with React Flow (`@xyflow/react`) and `@dagrejs/dagre` supporting deterministic directory folding, row-level edge routing, focus highlighting, `⌘K` client-side command palette search, and direct `commitHash#L{line}` GitHub source links.
-- **Pure graph math & blast-radius tracing:** Instant client-side computation of fan-in/fan-out metrics, dependency cycles, N-hop blast radius, and BFS shortest dependency paths (`A → … → B`).
-- **Framework adapters:** Pluggable adapters for Next.js, NestJS, React, and Express that classify file roles and extract concrete routes without coupling framework logic into the core parser.
-- **Grounded AI explanations & LangGraph agent Q&A:** Cached file/folder explanations and role classifications traced via LangSmith, paired with a LangGraph deep agent (`cartograph-agent`) constrained to 7 read-only graph tools and evaluated against hallucinated file paths.
-- **Multi-tenant workspaces:** Organization-scoped analyses powered by Clerk Organizations and enforced at the database layer via Supabase PostgreSQL Row-Level Security (RLS).
+Main capabilities:
+- **Standalone TypeScript AST parser:** Scans public GitHub TypeScript/JavaScript repositories, resolves relative imports, `tsconfig` path aliases (`extends` and `references`), monorepo workspace packages, ESM `.js`-to-`.ts` mappings, re-exports, dynamic `import()`, `require()`, and `type-only` imports, while explicitly reporting unresolved specifiers and coverage percentages.
+- **Interactive dependency workspace:** Folds directories deterministically from deepest folder upward into a React Flow (`@xyflow/react`) and `@dagrejs/dagre` map, supporting folder expansion, `⌘K` client-side search, and direct `commitHash#L{line}` GitHub source links.
+- **In-memory graph math:** Computes fan-in/fan-out, dependency cycles, N-hop blast radius, and BFS shortest paths (`A → … → B`) in the browser from loaded edges.
+- **Framework adapters:** Isolates Next.js, NestJS, React, and Express conventions in separate adapters so file roles and syntax-verified routes do not leak into the core parser.
+- **Grounded explanations and agent Q&A:** Caches file explanations and role classifications with LangSmith tracing, paired with a LangGraph agent (`cartograph-agent`) restricted to seven read-only `/api/agent/*` tools and checked against hallucinated file paths.
+- **Multi-tenant workspaces:** Scopes projects and analyses to Clerk organizations enforced at the database layer through Supabase PostgreSQL Row-Level Security (RLS).
 
 ---
 
 ### 3. Technologies used
 
-- **Frontend & Web Runtime:** Next.js 16 (App Router, Server Actions), TypeScript 5, Tailwind CSS v4, React Flow (`@xyflow/react`), and `@dagrejs/dagre`.
-- **Static Analysis:** Standalone `ts-morph` AST parser package with automated dependency boundary checks (`parser/check-deps.ts`) and framework adapters.
-- **AI & Agent Orchestration:** LangGraph (`cartograph-agent` containerized on `linux/arm64`), LangSmith (execution tracing and evaluation suites), and pinned Gemini / OpenAI / Anthropic model clients.
-- **Authentication & Database:** Clerk (Organizations, session JWT claims, webhooks) and Supabase PostgreSQL with Row-Level Security (RLS) and Realtime progress streaming.
-- **AWS Cloud Infrastructure:** Amazon ECS Fargate (ARM64), Amazon ECR, Application Load Balancer (ALB), AWS WAF, Amazon SQS, AWS Lambda, Amazon S3, Amazon DynamoDB, VPC Gateway Endpoints, IAM, SSM Parameter Store, AWS KMS, Amazon CloudWatch, and AWS Budget.
-- **CI/CD & DevOps:** Multi-stage `linux/arm64` Docker builds, GitHub Actions (QEMU/Buildx → Amazon ECR → ECS Fargate rolling deployment), Vercel, and CodeRabbit.
+- **Frontend and web API:** Next.js 16 (App Router, Server Actions), TypeScript 5, Tailwind CSS v4, React Flow (`@xyflow/react`), and `@dagrejs/dagre`.
+- **Static analysis:** Standalone `parser/` package built on the TypeScript Compiler API (`typescript`) with dependency boundary checks (`parser/check-deps.ts`) and framework adapters.
+- **AI and evaluation:** LangGraph (`cartograph-agent` running on Node.js), `deepagents`, LangSmith (tracing and offline evals), and pinned Gemini, OpenAI, and Anthropic model clients.
+- **Auth and database:** Clerk (Organizations, JWT claims, webhooks) and Supabase PostgreSQL with RLS and Realtime progress updates.
+- **AWS infrastructure and CI/CD:** Amazon ECS Fargate (`linux/arm64`), Amazon ECR, Application Load Balancer (ALB), AWS WAF, Amazon SQS, AWS Lambda, Amazon S3, Amazon DynamoDB, VPC Gateway Endpoints, IAM, SSM Parameter Store, AWS KMS, Amazon CloudWatch, AWS Budget, GitHub Actions, and Vercel.
 
 ---
 
 ### 4. Infrastructure architecture
 
-Cartograph uses a decoupled hybrid architecture separating the interactive web frontend on Vercel from containerized AI agent execution and asynchronous repository ingestion in a Multi-AZ AWS VPC:
+Cartograph separates the interactive web frontend on Vercel from heavy repository parsing and stateful agent streaming running inside a Multi-AZ AWS VPC.
 
-- **Frontend (Vercel) & External Services:** The Next.js 16 web application on Vercel integrates directly with **Clerk** (authentication and organization JWTs), **Supabase** (PostgreSQL + RLS + Realtime), and **LangSmith** (tracing), while proxying AI agent requests with `X-Internal-Secret` and `X-User-Id` headers.
-- **Edge Protection & Load Balancing:** **AWS WAF** inspects incoming proxy traffic and filters direct access before forwarding requests through the **Internet Gateway** to an **Application Load Balancer (ALB)** spanning two Availability Zones.
-- **Containerized Agent Tier (Multi-AZ Public Subnets):** **Amazon ECS Fargate** (`linux/arm64`) runs `cartograph-agent` tasks across AZ 1 and AZ 2 to serve SSE-streaming Q&A sessions.
-- **Asynchronous Ingestion & Storage:** **Amazon SQS** offloads heavy repository cloning and AST parsing to an **AWS Lambda** worker (`lambda/parse-worker.ts`). A **VPC Gateway Endpoint** routes internal traffic privately to **Amazon S3** (repository tarballs and large AST graph JSON) and **Amazon DynamoDB** (LangGraph conversation checkpoints and session state).
-- **Security & Observability:** **IAM**, **SSM Parameter Store**, and **AWS KMS** manage permissions and secrets, while **Amazon CloudWatch** and **AWS Budget** provide runtime monitoring and cost alerts.
+The Next.js 16 app on Vercel handles Clerk authentication, Supabase queries (protected by RLS), and LangSmith tracing. When a user opens a Q&A thread in the Ask pane, Next.js mints a short-lived HS256 token scoped to that single analysis and organization, then proxies the request with `X-Internal-Secret` and `X-User-Id` headers through AWS WAF and an Internet-facing Application Load Balancer (ALB) across two Availability Zones to `cartograph-agent` tasks on Amazon ECS Fargate (`linux/arm64`).
 
-Overall architecture diagram:
+To keep Fargate containers stateless across AZs, `cartograph-agent` stores conversation checkpoints in Amazon DynamoDB (`thread_id` and `checkpoint_id` with a 30-day TTL). Heavy repository cloning and AST parsing are dispatched through Amazon SQS to an AWS Lambda worker (`lambda/parse-worker.ts`), with repository tarballs cached in Amazon S3 and accessed over a VPC Gateway Endpoint.
 
-![Cartograph AWS system architecture](/images/Cartograph/Cartograph_architecture.png)
+![Cartograph AWS system architecture](/images/Cartograph/2-Proposal/Cartograph_architecture.png)
 
 ---
 
 ### 5. Estimated costs
 
-System architecture decisions are structured to minimize ongoing operational costs within AWS Free Tier and AWS Credits limits:
-![Estimated cost](/images/Cartograph/Cartograph_cost.png)
-- **ARM64 compute efficiency:** Targeting `linux/arm64` images on Amazon ECS Fargate and AWS Lambda leverages AWS Graviton pricing efficiency for containerized Node.js workloads.
-- **Zero-NAT private AWS storage access:** Using **VPC Gateway Endpoints** for Amazon S3 and DynamoDB keeps storage traffic inside the AWS backbone without incurring NAT Gateway hourly and data-processing charges.
-- **Event-driven parsing:** Offloading AST parsing from always-on servers to **Amazon SQS + AWS Lambda** ensures compute for repository ingestion is billed only per execution.
-- **Multi-layer caching:** Repository tarball caching on S3, server-side in-memory LRU context caching, and cached AI explanations in Supabase eliminate redundant GitHub downloads, repeated database pagination, and duplicate LLM calls.
-- **Cost governance:** Configured **AWS Budget** alerts alongside **Amazon CloudWatch** metrics to track resource consumption proactively.
+In December 2026 AWS Cost Explorer usage during testing and deployment, total AWS spend reached **$10.64**:
+
+![Estimated cost](/images/Cartograph/2-Proposal/Cartograph_cost.png)
+
+Most of the cost comes from always-on networking and ingress components rather than storage or serverless execution: Elastic Load Balancing ($4.12), VPC ($2.85), Amazon ECS ($2.22), and AWS WAF ($1.17), while Amazon ECR and Amazon S3 stayed at $0.00.
+
+To keep running costs low, the architecture makes three practical choices:
+- **ARM64 containers and Lambda:** Both `cartograph-web`, `cartograph-agent`, and the Lambda worker target `linux/arm64` to match AWS Graviton pricing.
+- **VPC Gateway Endpoints for S3 and DynamoDB:** Keeps storage and checkpoint traffic on the private AWS network without running a NAT Gateway.
+- **SQS + Lambda with multi-layer caching:** Heavy parsing runs on demand instead of idling on dedicated compute, while S3 tarball caching, server-side LRU context caching, and cached AI explanations in Supabase avoid duplicate downloads, repeated DB pagination, and redundant model calls.
 
 ---
 
 ### 6. Demo
 
-The production application is fully deployed and accessible online:
+The deployed application is accessible online:
 
 - Production App URL: [https://cartograph-web.vercel.app/](https://cartograph-web.vercel.app/)
 
 Feature screenshots:
-![Dashboard analysis](/images/Cartograph/cartograph_demo.png)
-
+![Cartograph dependency workspace](/images/Cartograph/2-Proposal/Cartograph_demo.png)

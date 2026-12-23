@@ -6,43 +6,41 @@ chapter: false
 pre: " <b> 3.5. </b> "
 ---
 
-In this module, you deploy `cartograph-agent` on **Amazon ECS Fargate (`linux/arm64`)** behind an **Application Load Balancer (ALB)**, configured to match the cluster and service names referenced in `.github/workflows/deploy-agent.yml` (`cartograph-cluster` and `cartograph-agent-fargate`).
+With the ARM64 image pushed to ECR and DynamoDB ready, we can deploy `cartograph-agent` on **Amazon ECS Fargate (`linux/arm64`)** behind an **Application Load Balancer (ALB)**. The cluster and service names here match `.github/workflows/deploy-agent.yml` (`cartograph-cluster` and `cartograph-agent-fargate`) so CI/CD picks them up automatically in the next module.
 
 ---
 
-### Step 1 — Configure VPC networking and security groups
+### Step 1 — Pick VPC subnets and create security groups
 
-**Objective**
+Fargate tasks and an internet-facing ALB need two subnets in separate Availability Zones. We also split security groups so the agent container only accepts port `2024` traffic routed through the ALB.
 
-Identify subnets across two Availability Zones and create separate security groups for the ALB and the ECS Fargate tasks.
-
-**Instructions**
-
-1. Open the [Amazon VPC Console](https://console.aws.amazon.com/vpc/home) in `<AWS_REGION>`.
-2. Select your VPC (default VPC or a dedicated two-AZ VPC with public subnets and an Internet Gateway). Record the **VPC ID** and two **Public Subnet IDs** in different Availability Zones.
-   - *(Optional cost optimization:)* Create a **VPC Gateway Endpoint** for `com.amazonaws.<AWS_REGION>.dynamodb` and `com.amazonaws.<AWS_REGION>.s3` attached to your route tables so DynamoDB and S3 traffic stays on the AWS internal network.
+1. Open the [Amazon VPC Console](https://console.aws.amazon.com/vpc/home) in `<AWS_REGION>`, choose your VPC (the default VPC or a two-AZ VPC with public subnets and an Internet Gateway), and note the **VPC ID** plus two **Public Subnet IDs** in different AZs.
+   - *(Optional cost optimization:)* Attach **VPC Gateway Endpoints** for `com.amazonaws.<AWS_REGION>.dynamodb` and `com.amazonaws.<AWS_REGION>.s3` to your route tables so DynamoDB and S3 requests stay on the AWS internal network.
 
 ![overview](/images/Cartograph/5-Workshop/ecs-1.png)
 ![overview](/images/Cartograph/5-Workshop/ecs-2.png)
 
-3. Create the **ALB Security Group** (`cartograph-alb-sg`):
-   - **Inbound rule:** `HTTP` (TCP `80`) from `0.0.0.0/0` (or `HTTPS` `443` if you attach an ACM certificate).
-   - **Outbound rule:** Allow all traffic (or restrict to TCP `2024` toward `cartograph-agent-sg`).
-4. Create the **ECS Task Security Group** (`cartograph-agent-sg`):
-   - **Inbound rule:** Custom TCP port `2024` with **Source** set strictly to `cartograph-alb-sg`.
-   - **Outbound rule:** Allow all outbound traffic (`0.0.0.0/0`) so the agent can reach Google Gemini APIs, LangSmith, DynamoDB, and `cartograph-web`'s `/api/agent/*` endpoints.
+2. Create the **ALB Security Group** (`cartograph-alb-sg`):
+   - **Inbound rule:** `HTTP` (TCP `80`) from `0.0.0.0/0` (or `HTTPS` `443` if you terminate TLS with an ACM certificate).
+   - **Outbound rule:** Allow all outbound traffic (or restrict to TCP `2024` toward `cartograph-agent-sg`).
+
+![overview](/images/Cartograph/5-Workshop/alb-security-1.png)
+![overview](/images/Cartograph/5-Workshop/alb-security-2.png)
+
+3. Create the **ECS Task Security Group** (`cartograph-agent-sg`):
+   - **Inbound rule:** Custom TCP port `2024` with **Source** referencing `cartograph-alb-sg`.
+   - **Outbound rule:** Allow all outbound traffic (`0.0.0.0/0`) so the agent can call Google Gemini APIs, LangSmith, DynamoDB, and `cartograph-web`'s `/api/agent/*` endpoints.
+
+![overview](/images/Cartograph/5-Workshop/agent-security-1.png)
+![overview](/images/Cartograph/5-Workshop/agent-security-2.png)
 
 ---
 
-### Step 2 — Create ECS Task Execution Role and Task Role
+### Step 2 — Create the ECS execution and task roles
 
-**Objective**
+ECS uses two distinct IAM roles: an **execution role** so the Fargate agent can pull images from ECR and push logs to CloudWatch, and a **task role** so your application code (`DynamoDBCheckpointSaver`) can read and write `cartograph-checkpoints`.
 
-Separate infrastructure permissions (pulling ECR images, pushing CloudWatch Logs) from application runtime permissions (reading/writing `cartograph-checkpoints` in DynamoDB).
-
-**Instructions**
-
-1. Create `ecs-trust-policy.json`:
+1. Save `ecs-trust-policy.json`:
 
 ```json
 {
@@ -57,7 +55,7 @@ Separate infrastructure permissions (pulling ECR images, pushing CloudWatch Logs
 }
 ```
 
-2. Create the **Task Execution Role** (`cartograph-ecs-execution-role`):
+2. Create `cartograph-ecs-execution-role` and attach the AWS managed execution policy:
 
 ```bash
 aws iam create-role \
@@ -69,9 +67,9 @@ aws iam attach-role-policy \
   --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
 ```
 
-*(If you store `GOOGLE_API_KEY` or `LANGSMITH_API_KEY` in AWS Systems Manager Parameter Store instead of plain task environment variables, grant `ssm:GetParameters` and `kms:Decrypt` to `cartograph-ecs-execution-role`.)*
+*(If you inject `GOOGLE_API_KEY` or `LANGSMITH_API_KEY` via AWS Systems Manager Parameter Store `secrets` instead of plain task environment variables, grant `ssm:GetParameters` and `kms:Decrypt` to `cartograph-ecs-execution-role`.)*
 
-3. Create the **Task Role** (`cartograph-ecs-task-role`) with scoped DynamoDB access for `DynamoDBCheckpointSaver`:
+3. Save the scoped DynamoDB policy as `ecs-task-policy.json`:
 
 ```json
 {
@@ -94,6 +92,8 @@ aws iam attach-role-policy \
 }
 ```
 
+4. Create `cartograph-ecs-task-role` and attach the resolved policy:
+
 ```bash
 aws iam create-role \
   --role-name cartograph-ecs-task-role \
@@ -113,13 +113,9 @@ rm -f ecs-trust-policy.json ecs-task-policy.json /tmp/ecs-task-policy-resolved.j
 
 ---
 
-### Step 3 — Create CloudWatch Log Group
+### Step 3 — Create the CloudWatch log group
 
-**Objective**
-
-Create a log group so ECS container stdout/stderr and agent execution errors are captured centrally.
-
-**Instructions**
+Create `/ecs/cartograph-agent` beforehand with a 14-day retention policy so container logs are captured from the very first task launch:
 
 ```bash
 aws logs create-log-group \
@@ -134,21 +130,33 @@ aws logs put-retention-policy \
 
 ---
 
-### Step 4 — Create Target Group and Application Load Balancer
+### Step 4 — Create the Target Group and Application Load Balancer
 
-**Objective**
+Because Fargate runs in `awsvpc` mode, the Target Group must register **IP addresses** rather than EC2 instance IDs. Meanwhile, `cartograph-agent/src/server.ts` serves a lightweight health check at `GET /ok` returning HTTP `200` (`{ "ok": true }`).
 
-Provision an ALB forwarding external traffic to Fargate task IP addresses on port `2024` with health checks hitting `GET /ok`.
-
-**Instructions**
-
-1. Open the [Amazon EC2 Console → Target Groups](https://console.aws.amazon.com/ec2/home#TargetGroups:) and click **Create target group**:
-   - **Target type:** `IP addresses` (required for Fargate `awsvpc` networking).
+1. Open [Amazon EC2 Console → Target Groups](https://console.aws.amazon.com/ec2/home#TargetGroups:) and click **Create target group**:
+   - **Target type:** `IP addresses`
    - **Target group name:** `cartograph-agent-tg`
    - **Protocol / Port:** `HTTP` / `2024`
    - **VPC:** Select your VPC.
-   - **Health check protocol / path:** `HTTP` and `/ok` (implemented in `cartograph-agent/src/server.ts`, returning HTTP `200` `{ "ok": true }`).
+   - **Health check protocol / path:** `HTTP` and `/ok`
    - Click **Next → Create target group**.
+
+![overview](/images/Cartograph/5-Workshop/target-group-1.png)
+![overview](/images/Cartograph/5-Workshop/target-group-2.png)
+![overview](/images/Cartograph/5-Workshop/target-group-3.png)
+![overview](/images/Cartograph/5-Workshop/target-group-4.png)
+![overview](/images/Cartograph/5-Workshop/target-group-5.png)
+![overview](/images/Cartograph/5-Workshop/target-group-6.png)
+![overview](/images/Cartograph/5-Workshop/target-group-7.png)
+
+2. Open **Load Balancers → Create load balancer → Application Load Balancer**:
+   - **Name:** `cartograph-agent-alb`
+   - **Scheme:** `Internet-facing`
+   - **VPC & Mappings:** Select your VPC and both **Public Subnets**.
+   - **Security groups:** `cartograph-alb-sg`
+   - **Listeners and routing:** `HTTP:80` → Forward to `cartograph-agent-tg`
+3. Click **Create load balancer** and copy its **DNS name**. Once active, open the ALB **Attributes** tab and raise **Idle timeout** from `60` to `300` seconds so long-running Server-Sent Events streams on `/threads/:threadId/runs/stream` are not cut off mid-answer.
 
 ![overview](/images/Cartograph/5-Workshop/alb-1.png)
 ![overview](/images/Cartograph/5-Workshop/alb-2.png)
@@ -157,56 +165,31 @@ Provision an ALB forwarding external traffic to Fargate task IP addresses on por
 ![overview](/images/Cartograph/5-Workshop/alb-5.png)
 ![overview](/images/Cartograph/5-Workshop/alb-6.png)
 
-2. Go to **Load Balancers → Create load balancer → Application Load Balancer**:
-   - **Name:** `cartograph-agent-alb`
-   - **Scheme:** `Internet-facing`
-   - **VPC & Mappings:** Select your VPC and both **Public Subnets**.
-   - **Security groups:** Select `cartograph-alb-sg`.
-   - **Listeners and routing:** `HTTP:80` → Forward to `cartograph-agent-tg`.
-   - **Idle timeout (Attributes tab after creation):** Increase **Idle timeout** from `60` to `300` seconds so long-running SSE streams from `/threads/:threadId/runs/stream` are not closed prematurely.
-3. Click **Create load balancer** and record its **DNS name**.
-
-![overview](/images/Cartograph/5-Workshop/target-group-1.png)
-![overview](/images/Cartograph/5-Workshop/target-group-2.png)
-![overview](/images/Cartograph/5-Workshop/target-group-3.png)
-![overview](/images/Cartograph/5-Workshop/target-group-4.png)
-![overview](/images/Cartograph/5-Workshop/target-group-5.png)
-![overview](/images/Cartograph/5-Workshop/target-group-6.png)
-
-*(Production hardening note: For production traffic, attach an HTTPS:443 ACM certificate to the ALB and place AWS WAF in front of the ALB checking the `X-Internal-Secret` header sent by `app/api/analyses/[id]/ask/route.ts`.)*
+*(Production hardening note: For live workloads, terminate TLS (`HTTPS:443`) with an ACM certificate on the ALB and attach AWS WAF rules checking the `X-Internal-Secret` header sent by `app/api/analyses/[id]/ask/route.ts`.)*
 
 ---
 
-### Step 5 — Create ECS Cluster and Task Definition
+### Step 5 — Create the ECS cluster and task definition
 
-**Objective**
+The container image was built for `linux/arm64`, so the Task Definition must select `Linux/ARM64` as well; leaving it on `X86_64` fails at task startup with an architecture mismatch (`exec format error`).
 
-Create `cartograph-cluster` and register an `ARM64` Fargate Task Definition for `cartograph-agent`.
-
-**Instructions**
-
-1. Open the [Amazon ECS Console](https://console.aws.amazon.com/ecs/v2/clusters) in `<AWS_REGION>`.
-2. Click **Create cluster**:
-   - **Cluster name:** `cartograph-cluster`
-   - **Infrastructure:** `AWS Fargate (serverless)`
-   - Click **Create**.
+1. Open the [Amazon ECS Console](https://console.aws.amazon.com/ecs/v2/clusters) in `<AWS_REGION>`, click **Create cluster**, name it `cartograph-cluster`, keep **AWS Fargate (serverless)** selected, and click **Create**.
 
 ![overview](/images/Cartograph/5-Workshop/cluster-1.png)
 ![overview](/images/Cartograph/5-Workshop/cluster-2.png)
 
-3. Go to **Task definitions → Create new task definition → Create new task definition with JSON** (or UI):
+2. Open **Task definitions → Create new task definition** and configure:
    - **Task definition family:** `cartograph-agent`
    - **Launch type:** `AWS Fargate`
    - **Operating system / Architecture:** `Linux/ARM64`
-   - **Task size:** `0.5 vCPU` (`512`) and `1 GB` (`1024`) memory (adjust upward if needed)
+   - **Task size:** `0.5 vCPU` (`512`) and `1 GB` (`1024`) memory
    - **Task role:** `cartograph-ecs-task-role`
    - **Task execution role:** `cartograph-ecs-execution-role`
 
 ![overview](/images/Cartograph/5-Workshop/ecs-task-1.png)
 ![overview](/images/Cartograph/5-Workshop/ecs-task-2.png)
 
-   - **Container:**
-     - **Name:** `cartograph-agent`
+   - **Container (`cartograph-agent`):**
      - **Image URI:** `<ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/cartograph-agent:latest`
      - **Port mapping:** Container port `2024`, Protocol `TCP`
      - **Environment variables:**
@@ -216,9 +199,9 @@ Create `cartograph-cluster` and register an `ARM64` Fargate Task Definition for 
        - `DYNAMODB_CHECKPOINTS_TABLE`: `cartograph-checkpoints`
        - `DYNAMODB_CHECKPOINT_TTL_DAYS`: `30`
        - `CARTOGRAPH_MODEL`: `gemini-3.5-flash-lite`
-       - `GOOGLE_API_KEY`: `<YOUR_GOOGLE_API_KEY>` *(or inject via SSM Parameter Store `secrets` block)*
+       - `GOOGLE_API_KEY`: `<YOUR_GOOGLE_API_KEY>` *(or inject via SSM Parameter Store `secrets`)*
        - *(Optional)* `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=cartograph-agent`, `LANGSMITH_TRACING=true`
-     - **Log configuration:** `awslogs` driver with `/ecs/cartograph-agent`
+     - **Log configuration:** `awslogs` driver writing to `/ecs/cartograph-agent`
 
 ![overview](/images/Cartograph/5-Workshop/ecs-task-3.png)
 ![overview](/images/Cartograph/5-Workshop/ecs-task-4.png)
@@ -227,48 +210,32 @@ Create `cartograph-cluster` and register an `ARM64` Fargate Task Definition for 
 
 ---
 
-### Step 6 — Create the ECS Service
+### Step 6 — Launch the ECS service
 
-**Objective**
-
-Launch `cartograph-agent-fargate` inside `cartograph-cluster`, attach it to `cartograph-agent-tg`, and confirm a `RUNNING` task.
-
-**Instructions**
-
-1. Inside `cartograph-cluster`, go to the **Services** tab and click **Create**.
+1. Inside `cartograph-cluster`, open the **Services** tab and click **Create**.
 
 ![overview](/images/Cartograph/5-Workshop/ecs-service-1.png)
 
-2. Configure **Compute configuration**:
-   - **Launch type:** `FARGATE`
-   - **Task definition:** `cartograph-agent` (latest revision)
-   - **Service name:** `cartograph-agent-fargate`
-   - **Desired tasks:** `1` (increase to `2` across AZs for Multi-AZ high availability)
+2. Under **Compute configuration**, select launch type `FARGATE`, task definition `cartograph-agent` (latest revision), service name `cartograph-agent-fargate`, and **Desired tasks** `1` (set to `2` across AZs when testing Multi-AZ failover).
 
 ![overview](/images/Cartograph/5-Workshop/ecs-service-2.png)
 ![overview](/images/Cartograph/5-Workshop/ecs-service-3.png)
 ![overview](/images/Cartograph/5-Workshop/ecs-service-4.png)
 
-3. Configure **Networking**:
-   - **VPC & Subnets:** Select your VPC and both **Public Subnets**.
-   - **Security group:** `cartograph-agent-sg`.
-   - **Public IP:** `Turned on` (required when running in public subnets without a NAT Gateway so containers can pull ECR images and call Gemini/LangSmith).
+3. Under **Networking**, select your VPC, both **Public Subnets**, security group `cartograph-agent-sg`, and leave **Public IP** **Turned on** (without a NAT Gateway, Fargate tasks in public subnets need a public IP to pull ECR images and reach Gemini/LangSmith).
 
 ![overview](/images/Cartograph/5-Workshop/ecs-service-5.png)
+
+4. Under **Load balancing**, pick **Application Load Balancer**, attach the existing `cartograph-agent-alb`, and route to `cartograph-agent-tg` (`2024:HTTP`).
+
 ![overview](/images/Cartograph/5-Workshop/ecs-service-6.png)
-
-4. Configure **Load balancing**:
-   - **Load balancer type:** `Application Load Balancer`
-   - **Existing load balancer:** `cartograph-agent-alb`
-   - **Existing target group:** `cartograph-agent-tg` (`2024:HTTP`)
-
 ![overview](/images/Cartograph/5-Workshop/ecs-service-7.png)
 
-5. Click **Create**.
+5. Click **Create** and wait for the task to reach `RUNNING`.
 
 ![overview](/images/Cartograph/5-Workshop/ecs-service-8.png)
 
-**Save these values**
+Record these values for Modules `5.2.4` and `5.2.5`:
 
 | Value | Description |
 | --- | --- |
@@ -276,7 +243,7 @@ Launch `cartograph-agent-fargate` inside `cartograph-cluster`, attach it to `car
 | `ECS_SERVICE` | `cartograph-agent-fargate` |
 | `CARTOGRAPH_AGENT_URL` | `http://<cartograph-agent-alb-dns>` (e.g., `http://cartograph-agent-alb-123456.us-east-1.elb.amazonaws.com`) |
 
-**Verification**
+Confirm that `runningCount` equals `1`, the target passes its ALB health check, and `/ok` responds with `{"ok":true}`:
 
 ```bash
 aws ecs describe-services \
@@ -287,6 +254,3 @@ aws ecs describe-services \
 
 curl -i "http://<ALB_DNS>/ok"
 ```
-
-Expected result: `Running` equals `1`, Target Group health is `healthy`, and `GET http://<ALB_DNS>/ok` returns HTTP `200` with `{"ok":true}`.
-

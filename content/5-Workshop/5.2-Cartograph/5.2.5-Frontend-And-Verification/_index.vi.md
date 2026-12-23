@@ -6,19 +6,13 @@ chapter: false
 pre: " <b> 5. </b> "
 ---
 
-Sau khi các dịch vụ AWS đã sẵn sàng, bạn cần cấu hình kết nối cho ứng dụng Next.js 16 (`cartograph-web`) tới Supabase, Clerk, hàng đợi SQS, bucket S3 và endpoint ALB của ECS Fargate, sau đó thực hiện 4 bài kiểm thử toàn trình.
+Khi các dịch vụ AWS và pipeline CI/CD đã chạy ổn định, hãy kết nối `cartograph-web` với Supabase, Clerk, SQS, S3 và endpoint ALB của ECS, rồi kiểm tra lần lượt bốn luồng chính từ đăng nhập đến xóa dữ liệu.
 
 ---
 
-### Bước 1 — Cấu hình `cartograph-web` và khởi chạy ứng dụng
+### Bước 1 — Cấu hình `cartograph-web` và khởi chạy web server
 
-**Mục tiêu**
-
-Điền đầy đủ biến môi trường vào `.env.local` (hoặc cấu hình trên Vercel) để `cartograph-web` đẩy job phân tích sang SQS và chuyển tiếp yêu cầu Ask AI tới ALB.
-
-**Hướng dẫn**
-
-1. Cập nhật tệp `.env.local` ở thư mục gốc repository với các giá trị thu thập ở mục `5.2.2` và `5.2.3`:
+Điền đầy đủ giá trị thu thập ở mục `5.2.2` và `5.2.3` vào `.env.local` ở thư mục gốc repo (hoặc cấu hình trong Environment Variables của project trên Vercel):
 
 ```env
 # Clerk & Supabase
@@ -50,79 +44,64 @@ AWS_REGION=<AWS_REGION>
 ```
 
 {{% notice warning %}}
-`cartograph-agent` trên ECS Fargate sẽ gọi ngược lại `CARTOGRAPH_APP_URL` để truy vấn các endpoint `/api/agent/*`. Nếu bạn chỉ chạy Next.js tại `http://localhost:3000`, container trên AWS sẽ không thể gọi vào `localhost`. Hãy triển khai `cartograph-web` lên Vercel (khuyến nghị) hoặc mở tunnel công khai tạm thời và gán URL HTTPS đó cho `CARTOGRAPH_APP_URL`.
+Trong lúc trả lời câu hỏi, `cartograph-agent` trên ECS Fargate sẽ gọi ngược lại `CARTOGRAPH_APP_URL` để truy vấn `/api/agent/*`. Nếu bạn để `CARTOGRAPH_APP_URL` là `http://localhost:3000`, container trên AWS sẽ không gọi được vào máy cá nhân. Hãy deploy `cartograph-web` lên Vercel (khuyến nghị) hoặc mở tunnel công khai tạm thời và gán URL HTTPS đó cho `CARTOGRAPH_APP_URL`.
 {{% /notice %}}
 
-2. Khởi chạy `cartograph-web`:
-   - **Cách A — Triển khai trên Vercel (đúng kiến trúc production):** Import repository vào Vercel, khai báo các biến môi trường ở trên và deploy (`README.md` có thiết lập Ignore Build Step lọc thay đổi trong `cartograph-agent/`).
-   - **Cách B — Chạy máy chủ Next.js cục bộ (kèm `CARTOGRAPH_APP_URL` truy cập được từ ngoài):**
+Khởi chạy `cartograph-web` theo một trong hai cách:
+
+- **Cách A — Triển khai lên Vercel (đúng kiến trúc production):** Import repo vào Vercel, khai báo toàn bộ biến môi trường trên và deploy. `README.md` đã ghi sẵn Ignore Build Step lọc theo đường dẫn để các commit chỉ sửa `cartograph-agent/` không kích hoạt build lại frontend.
+- **Cách B — Chạy Next.js cục bộ (kèm `CARTOGRAPH_APP_URL` truy cập được từ ngoài):**
 
 ```bash
 pnpm build && pnpm start
 ```
 
-**Kiểm tra**
+Gọi `/api/health` trên URL công khai để xác nhận web app đang phản hồi HTTP `200` với JSON `{"ok":true,"service":"cartograph-web",...}`:
 
 ```bash
 curl -s "https://<YOUR_PUBLIC_WEB_URL>/api/health"
 ```
 
-Kết quả mong đợi: Trả về HTTP `200` với JSON `{"ok":true,"service":"cartograph-web",...}`.
-
 ---
 
-### Bước 2 — Thực hiện các kịch bản kiểm thử end-to-end
+### Bước 2 — Chạy bốn bài kiểm thử end-to-end
 
-#### Test 1 — Xác thực và phân quyền theo tổ chức
+#### Test 1 — Đăng nhập và cô lập dữ liệu theo organization
 
-- **Các bước:**
-  1. Truy cập giao diện frontend của Cartograph và nhấn **Sign in**.
-  2. Đăng nhập qua Clerk, tạo hoặc chọn một tổ chức (`org-switcher`).
-  3. Mở `/dashboard` và kiểm tra chuyển đổi giữa các tổ chức.
-- **Kết quả mong đợi:** Chuyển hướng mượt sang `/dashboard`, chỉ hiển thị danh sách dự án thuộc tổ chức đang chọn và dữ liệu được cô lập hoàn toàn khi đổi tổ chức.
-- **Khi thất bại:** Kiểm tra lại `NEXT_PUBLIC_CLERK_*`, `CLERK_SECRET_KEY` và đảm bảo JWT claim từ Clerk có trường `org_id` khớp với migration RLS (`20261127000001_support_clerk_v2_org_claim.sql`).
+Mở giao diện frontend của Cartograph, nhấn **Sign in**, đăng nhập qua Clerk, tạo hoặc chuyển đổi qua lại giữa các organization bằng `org-switcher` rồi vào `/dashboard`.
 
-#### Test 2 — Phân tích repository (SQS + Lambda + S3 + Supabase + React Flow)
+Ứng dụng cần chuyển về `/dashboard` mượt mà, chỉ liệt kê các dự án thuộc organization đang chọn và tách biệt hoàn toàn dữ liệu khi bạn đổi organization. Nếu dữ liệu bị lẫn hoặc không tải được, hãy kiểm tra lại `NEXT_PUBLIC_CLERK_*`, `CLERK_SECRET_KEY` và đảm bảo session JWT của Clerk có claim `org_id` khớp với migration `20261127000001_support_clerk_v2_org_claim.sql`.
 
-- **Các bước:**
-  1. Tại `/dashboard`, gửi URL một repository TypeScript công khai cỡ vừa/nhỏ (ví dụ `https://github.com/colinhacks/zod`).
-  2. Theo dõi thanh tiến độ chuyển qua các chặng `fetch -> select -> parse -> store`.
-  3. Kiểm tra message đã qua SQS, Lambda chạy thành công, S3 có tarball cache, Supabase có dữ liệu và React Flow hiển thị đồ thị.
-- **Kết quả mong đợi:**
-  - `POST /api/analyses` trả về HTTP `202`/`200` kèm `status: "running"`.
-  - Log trên `/aws/lambda/cartograph-parse-worker` hoàn tất không lỗi.
-  - Bucket S3 xuất hiện tệp `tarballs/<owner>/<repo>/<commitHash>.tar.gz`:
-    ```bash
-    aws s3 ls "s3://${S3_CACHE_BUCKET}/tarballs/" --recursive
-    ```
-  - React Flow hiển thị các khối thư mục gom nhóm (`<= 24` node cấp trên) và mở ra danh sách file kèm cạnh vào màu xanh lá / cạnh ra màu vàng cam.
+#### Test 2 — Luồng phân tích repository (`SQS` → `Lambda` → `S3` → `Supabase` → `React Flow`)
+
+Trên `/dashboard`, gửi URL một repository TypeScript công khai cỡ vừa (ví dụ `https://github.com/colinhacks/zod`) và quan sát thanh tiến độ chạy qua các bước `fetch -> select -> parse -> store`.
+
+Ở phía backend, `POST /api/analyses` cần trả về HTTP `202`/`200` kèm `status: "running"`, log của `/aws/lambda/cartograph-parse-worker` hoàn tất không lỗi, S3 lưu lại archive tại `tarballs/<owner>/<repo>/<commitHash>.tar.gz`, và React Flow hiển thị các khối thư mục gom nhóm (`<= 24` node cấp trên) mở được thành từng file kèm cạnh vào màu xanh lá / cạnh ra màu vàng cam:
+
+```bash
+aws s3 ls "s3://${S3_CACHE_BUCKET}/tarballs/" --recursive
+```
 
 ![Giao diện bản đồ phụ thuộc React Flow và Ask AI của Cartograph](/images/Cartograph/2-Proposal/Cartograph_demo.png)
 
-- **Khi thất bại:** Kiểm tra `ANALYSIS_SQS_QUEUE_URL` và AWS credentials phía `cartograph-web`; kiểm tra xem message có rơi vào `cartograph-parse-dlq` không; mở log `/aws/lambda/cartograph-parse-worker` để soát lỗi thiếu `SUPABASE_SECRET_KEY` hoặc timeout.
+Nếu tiến trình bị kẹt, hãy kiểm tra lại `ANALYSIS_SQS_QUEUE_URL` và AWS credentials trên `cartograph-web`, xem có message nào rớt sang `cartograph-parse-dlq` không, đồng thời đọc log `/aws/lambda/cartograph-parse-worker` để soát lỗi thiếu `SUPABASE_SECRET_KEY` hoặc timeout.
 
-#### Test 3 — AI Agent có trạng thái (Ask pane + `/api/agent/*` + DynamoDB)
+#### Test 3 — AI Agent có trạng thái (`Ask` pane + `/api/agent/*` + `DynamoDB`)
 
-- **Các bước:**
-  1. Mở bản đồ vừa phân tích và chọn một file node.
-  2. Mở khung **Ask**, gửi câu hỏi: `"What depends on this file, and what is its blast radius?"`
-  3. Gửi tiếp câu hỏi nối tiếp trong cùng hội thoại: `"Explain the shortest path to an entry file."`
-  4. Kiểm tra dữ liệu checkpoint trong DynamoDB và log CloudWatch / LangSmith.
-- **Kết quả mong đợi:**
-  - `POST /api/analyses/[id]/ask` stream các bước tool (`Searching files`, `Walking blast radius`, `Finding dependency path`) và chỉ trích dẫn các đường dẫn file có thật trong repository.
-  - Bảng DynamoDB xuất hiện các bản ghi khóa `thread_id` (`c#...` và `w#...`):
-    ```bash
-    aws dynamodb scan --table-name cartograph-checkpoints --max-items 5 --region "$AWS_REGION"
-    ```
-  - Log `/ecs/cartograph-agent` không có lỗi callback `401`/`500`; nếu bật LangSmith, trace hiển thị dưới `LANGSMITH_PROJECT`.
-- **Khi thất bại:** Kiểm tra `SUPABASE_JWT_SECRET` có khớp với project Supabase hay không (`mintAgentCredential`), kiểm tra `CARTOGRAPH_APP_URL` có thể truy cập từ ECS Fargate hay không, và rà soát quyền DynamoDB của `cartograph-ecs-task-role`.
+Mở bản đồ vừa phân tích xong, chọn một file node, mở khung **Ask** và gửi câu hỏi: `"What depends on this file, and what is its blast radius?"`. Sau khi agent trả lời xong, hỏi tiếp trong cùng luồng chat: `"Explain the shortest path to an entry file."`
 
-#### Test 4 — Xóa bản phân tích và dọn dẹp dữ liệu
+`POST /api/analyses/[id]/ask` cần stream các bước gọi tool qua SSE (`Searching files`, `Walking blast radius`, `Finding dependency path`) và chỉ trích dẫn đúng các đường dẫn file có thật trong repository. Kiểm tra lại DynamoDB để thấy bản ghi checkpoint (`c#...`) và pending write (`w#...`), đồng thời kiểm tra log CloudWatch `/ecs/cartograph-agent` (và LangSmith nếu có bật):
 
-- **Các bước:**
-  1. Quay lại `/dashboard`, nhấn xóa bản phân tích thử nghiệm (`DELETE /api/analyses/[id]`) và xác nhận.
-  2. Tải lại `/dashboard` và kiểm tra dữ liệu liên quan trên Supabase và S3.
-- **Kết quả mong đợi:**
-  - `DELETE /api/analyses/[id]` trả về HTTP `200` (`{"deleted":true,"id":"<analysisId>"}`), đồng thời ràng buộc `ON DELETE CASCADE` trong PostgreSQL xóa toàn bộ các dòng liên quan ở `files`, `edges`, `routes`, `explanations`, `file_roles` và `insights`.
-  - Lưu ý phạm vi dọn dẹp trên AWS: Trong mã nguồn `app/api/analyses/[id]/route.ts`, thao tác xóa best-effort tìm biến `CARTOGRAPH_S3_BUCKET` (tiền tố `analyses/<analysisId>/`) và `CARTOGRAPH_DDB_TABLE` (khóa `analysisId`), trong khi tarball cache nằm ở `CARTOGRAPH_S3_CACHE_BUCKET` (`tarballs/...`, tự hết hạn sau 30 ngày theo S3 Lifecycle Rule) và checkpoint hội thoại nằm ở `DYNAMODB_CHECKPOINTS_TABLE` theo `thread_id` (tự hết hạn sau 30 ngày theo thuộc tính DynamoDB `ttl`).
-- **Khi thất bại:** Đảm bảo bản phân tích không còn ở trạng thái `pending` hay `processing` (API cố tình chặn và trả HTTP `409`), và kiểm tra log Next.js cho quyền xóa RLS trên Supabase hoặc lỗi AWS SDK.
+```bash
+aws dynamodb scan --table-name cartograph-checkpoints --max-items 5 --region "$AWS_REGION"
+```
+
+Nếu gặp lỗi callback `401` hoặc `500`, hãy kiểm tra `SUPABASE_JWT_SECRET` có khớp với project Supabase hay không (`mintAgentCredential`), chắc chắn `CARTOGRAPH_APP_URL` truy cập được từ ECS Fargate và rà lại quyền DynamoDB của `cartograph-ecs-task-role`.
+
+#### Test 4 — Xóa bản phân tích và cơ chế dọn dẹp
+
+Quay lại `/dashboard`, chọn xóa bản phân tích thử nghiệm (`DELETE /api/analyses/[id]`), xác nhận và tải lại trang.
+
+`DELETE /api/analyses/[id]` trả về HTTP `200` (`{"deleted":true,"id":"<analysisId>"}`), và ràng buộc khóa ngoại trong PostgreSQL xóa dây chuyền toàn bộ dữ liệu liên quan ở `files`, `edges`, `routes`, `explanations`, `file_roles` và `insights`. Trong mã nguồn `app/api/analyses/[id]/route.ts`, thao tác xóa best-effort phía AWS kiểm tra hai biến `CARTOGRAPH_S3_BUCKET` (tiền tố `analyses/<analysisId>/`) và `CARTOGRAPH_DDB_TABLE` (khóa `analysisId`); còn file tarball trong `CARTOGRAPH_S3_CACHE_BUCKET` tự hết hạn sau 30 ngày nhờ S3 lifecycle rule và checkpoint trong `DYNAMODB_CHECKPOINTS_TABLE` tự hết hạn sau 30 ngày qua thuộc tính DynamoDB `ttl`.
+
+Nếu API trả về HTTP `409`, bản phân tích vẫn đang ở trạng thái `pending` hoặc `processing` (hệ thống cố tình chặn để tránh xóa khi worker đang chạy). Với các lỗi khác, kiểm tra log server Next.js để xem chi tiết lỗi RLS trên Supabase hoặc AWS SDK.

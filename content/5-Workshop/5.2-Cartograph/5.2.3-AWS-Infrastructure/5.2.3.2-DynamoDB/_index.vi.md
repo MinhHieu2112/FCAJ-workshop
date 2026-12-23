@@ -6,42 +6,33 @@ chapter: false
 pre: " <b> 3.2. </b> "
 ---
 
-Khi `cartograph-agent` chạy trên nhiều task ECS Fargate phía sau Application Load Balancer, việc giữ lịch sử hội thoại trong RAM của container sẽ làm mất ngữ cảnh ở câu hỏi tiếp theo nếu ALB điều hướng request sang container khác. `DynamoDBCheckpointSaver` (`cartograph-agent/src/agent/dynamodb-checkpointer.ts`) giải quyết bài toán này bằng cách lưu checkpoint và pending writes của LangGraph vào Amazon DynamoDB.
+Khi `cartograph-agent` chạy trên nhiều task ECS Fargate phía sau Application Load Balancer, giữ lịch sử chat trong RAM của container sẽ làm đứt mạch hội thoại ngay khi ALB điều hướng câu hỏi tiếp theo sang task khác. `DynamoDBCheckpointSaver` (`cartograph-agent/src/agent/dynamodb-checkpointer.ts`) giải quyết việc này bằng cách ghi checkpoint và pending writes của LangGraph xuống Amazon DynamoDB.
 
 ---
 
-### Bước 1 — Tạo bảng DynamoDB checkpoints
+### Bước 1 — Tạo bảng checkpoints
 
-**Mục tiêu**
-
-Khởi tạo bảng DynamoDB có đúng tên Partition Key và Sort Key như định nghĩa trong `DynamoDBCheckpointSaver`.
-
-**Hướng dẫn**
-
-1. Truy cập [Amazon DynamoDB Console](https://console.aws.amazon.com/dynamodbv2/home) tại `<AWS_REGION>`.
-2. Chọn **Tables → Create table**.
+Mở [Amazon DynamoDB Console](https://console.aws.amazon.com/dynamodbv2/home) tại `<AWS_REGION>` và chọn **Tables → Create table**.
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-1.png)
 
-3. Điền thông tin khóa khớp với `cartograph-agent/src/agent/dynamodb-checkpointer.ts`:
+1. Nhập đúng tên bảng và khóa chính mà `cartograph-agent/src/agent/dynamodb-checkpointer.ts` đang sử dụng:
    - **Table name:** `cartograph-checkpoints`
-   - **Partition key:** `thread_id` (Kiểu: `String`)
-   - **Sort key:** `checkpoint_id` (Kiểu: `String`)
+   - **Partition key:** `thread_id` (kiểu `String`)
+   - **Sort key:** `checkpoint_id` (kiểu `String`)
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-2.png)
 
-4. Tại **Table settings**, chọn **Customize settings**:
-   - **Capacity mode:** `On-demand` (tránh phí cố định theo WCU/RCU khi thực hành).
-   - **Encryption at rest:** Giữ mặc định **Owned by Amazon DynamoDB**.
+2. Tại **Table settings**, chọn **Customize settings**, chuyển **Capacity mode** sang **On-demand** để chỉ trả phí theo lượt đọc ghi thực tế khi lab, và giữ mã hóa mặc định **Owned by Amazon DynamoDB**.
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-3.png)
 ![overview](/images/Cartograph/5-Workshop/dynamo-4.png)
 
-5. Nhấn **Create table** và đợi trạng thái chuyển sang **Active**.
+3. Nhấn **Create table** và đợi trạng thái chuyển sang **Active**.
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-5.png)
 
-Hoặc tạo qua AWS CLI:
+Lệnh CLI tương ứng:
 
 ```bash
 export DDB_TABLE_NAME="cartograph-checkpoints"
@@ -62,19 +53,13 @@ aws dynamodb create-table \
 
 ### Bước 2 — Bật Time to Live (TTL)
 
-**Mục tiêu**
+Mỗi bản ghi do `DynamoDBCheckpointSaver` ghi xuống đều kèm trường thời gian hết hạn `ttl` (tính theo Unix epoch seconds, mặc định 30 ngày qua biến `DYNAMODB_CHECKPOINT_TTL_DAYS`). Bật DynamoDB TTL giúp AWS tự động dọn các thread cũ mà không tốn thêm chi phí ghi xóa.
 
-Cấu hình thuộc tính TTL để DynamoDB tự động dọn các checkpoint hội thoại hết hạn mà không phát sinh thêm chi phí.
+1. Mở bảng `cartograph-checkpoints` trong DynamoDB Console.
+2. Vào tab **Additional settings**, tìm mục **Time to Live (TTL)** và nhấn **Turn on**.
+3. Điền **TTL attribute name** là `ttl` và xác nhận **Turn on TTL**.
 
-**Hướng dẫn**
-
-1. Mở bảng `cartograph-checkpoints` trên DynamoDB Console.
-2. Chuyển sang tab **Additional settings** và tìm mục **Time to Live (TTL)**.
-3. Nhấn **Turn on**.
-4. Nhập **TTL attribute name:** `ttl` (khớp với `DynamoDBCheckpointSaver`, ghi Unix epoch seconds mặc định 30 ngày qua biến `DYNAMODB_CHECKPOINT_TTL_DAYS`).
-5. Nhấn **Turn on TTL**.
-
-Hoặc qua AWS CLI:
+Hoặc bật qua AWS CLI:
 
 ```bash
 aws dynamodb update-time-to-live \
@@ -83,14 +68,14 @@ aws dynamodb update-time-to-live \
   --region "$AWS_REGION"
 ```
 
-**Lưu các giá trị này**
+Lưu lại tên bảng và ARN cho bước cấu hình Task Role và Task Definition:
 
 | Giá trị | Mô tả |
 | --- | --- |
 | `DYNAMODB_CHECKPOINTS_TABLE` | `cartograph-checkpoints` |
 | Table ARN | `arn:aws:dynamodb:<AWS_REGION>:<ACCOUNT_ID>:table/cartograph-checkpoints` |
 
-**Kiểm tra**
+Kiểm tra nhanh trạng thái `ACTIVE`, billing `PAY_PER_REQUEST` và đúng khóa `thread_id` (`HASH`) + `checkpoint_id` (`RANGE`):
 
 ```bash
 aws dynamodb describe-table \
@@ -99,10 +84,6 @@ aws dynamodb describe-table \
   --query "Table.{Name:TableName,Status:TableStatus,KeySchema:KeySchema,Billing:BillingModeSummary.BillingMode}"
 ```
 
-Kết quả mong đợi: `TableStatus` là `ACTIVE`, `KeySchema` gồm `thread_id` (`HASH`) và `checkpoint_id` (`RANGE`), `Billing` là `PAY_PER_REQUEST`.
-
-**Xử lý sự cố**
-
 {{% notice tip %}}
-`DynamoDBCheckpointSaver` lưu bản ghi checkpoint theo khóa `c#<checkpoint_ns>#<checkpoint_id>` và pending writes theo `w#<checkpoint_ns>#<checkpoint_id>#<task_id>#<padded_idx>`. Nếu đặt sai tên khóa dù chỉ sai chữ hoa/thường (ví dụ `threadId` thay vì `thread_id`), mọi lệnh `PutCheckpoint` và `Query` của agent sẽ gặp lỗi `ValidationException`.
+`DynamoDBCheckpointSaver` đặt khóa phụ theo mẫu `c#<checkpoint_ns>#<checkpoint_id>` cho checkpoint và `w#<checkpoint_ns>#<checkpoint_id>#<task_id>#<padded_idx>` cho pending writes. Tên khóa phân biệt hoa thường—nếu đặt nhầm `threadId` thay vì `thread_id`, mọi lệnh `PutCheckpoint` và `Query` sẽ lỗi `ValidationException`.
 {{% /notice %}}

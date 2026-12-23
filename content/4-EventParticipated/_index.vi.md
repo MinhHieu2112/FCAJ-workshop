@@ -46,7 +46,7 @@ Trong quá trình thực tập, em đã tham gia 6 events, mỗi sự kiện man
 
 &emsp;**Thời gian:** 22/08/2026
 
-&emsp;**Video ghi hình:** [AWS FCAJ Community Day (YouTube)](https://www.youtube.com/watch?v=25BbjYNwewk)
+&emsp;**Địa điểm:** Tầng 26, Tòa nhà Bitexco số 2 đường Hải Triều, phường Sài Gòn, TP. Hồ Chí Minh
 
 &emsp;**Vai trò trong sự kiện:** Người tham dự
 
@@ -57,7 +57,7 @@ Trong quá trình thực tập, em đã tham gia 6 events, mỗi sự kiện man
 
 &emsp;**Thời gian:** 24/10/2026
 
-&emsp;**Video ghi hình:** [First Cloud AI Journey: Weekly Meet Up 24/10 (YouTube)](https://www.youtube.com/watch?v=dJiP5890kTg)
+&emsp;**Địa điểm:** Tầng 26, Tòa nhà Bitexco số 2 đường Hải Triều, phường Sài Gòn, TP. Hồ Chí Minh
 
 &emsp;**Vai trò trong sự kiện:** Người tham dự
 
@@ -66,6 +66,6 @@ Trong quá trình thực tập, em đã tham gia 6 events, mỗi sự kiện man
 ### [Event 6](4.6-Event-6/)
 &emsp;**Tên sự kiện:** AWS Re:Invent Watch and Build Party
 
-&emsp;**Video ghi hình:** [AWS Re:Invent Watch and Build Party (YouTube)](https://www.youtube.com/watch?v=khOaNuF2U58)
+&emsp;**Địa điểm:** Tầng 26, Tòa nhà Bitexco số 2 đường Hải Triều, phường Sài Gòn, TP. Hồ Chí Minh
 
 &emsp;**Vai trò trong sự kiện:** Người tham dự

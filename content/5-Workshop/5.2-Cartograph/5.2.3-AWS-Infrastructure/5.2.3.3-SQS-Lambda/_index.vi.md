@@ -6,45 +6,37 @@ chapter: false
 pre: " <b> 3.3. </b> "
 ---
 
-Do quá trình clone, giải nén và phân tích AST các repository lớn có thể vượt quá giới hạn thời gian request của Next.js (`MAX_RUN_DURATION_MS = 4 * 60 * 1000` trong `lib/pipeline/run.ts`), Cartograph tách tác vụ chạy phân tích qua **Amazon SQS** (`lib/pipeline/dispatch.ts`) tới **AWS Lambda** worker (`lambda/parse-worker.ts`).
+Việc clone, giải nén và phân tích AST các repository lớn rất dễ vượt quá giới hạn thời gian HTTP request của Next.js (`MAX_RUN_DURATION_MS = 4 * 60 * 1000` trong `lib/pipeline/run.ts`). Cartograph tách khâu xử lý nặng này bằng cách đẩy job phân tích vào **Amazon SQS** (`lib/pipeline/dispatch.ts`) để **AWS Lambda** (`lambda/parse-worker.ts`) chạy nền độc lập.
 
-Worker đọc biến `NEXT_PUBLIC_SUPABASE_URL` và `SUPABASE_SECRET_KEY` để cập nhật tiến độ và ghi kết quả `files`, `edges`, `routes`, `coverage` vào Supabase, đồng thời đọc/ghi cache tarball trên `CARTOGRAPH_S3_CACHE_BUCKET` nếu được cấu hình.
+Worker cần `NEXT_PUBLIC_SUPABASE_URL` và `SUPABASE_SECRET_KEY` để ghi tiến trình và kết quả AST vào Supabase, cùng `CARTOGRAPH_S3_CACHE_BUCKET` để đọc ghi cache tarball theo commit SHA.
 
 ---
 
-### Bước 1 — Tạo Dead Letter Queue (DLQ) và hàng đợi SQS chính
+### Bước 1 — Tạo Dead Letter Queue và hàng đợi SQS chính
 
-**Mục tiêu**
+Tạo Dead Letter Queue (`cartograph-parse-dlq`) trước để có sẵn ARN gắn vào chính sách redrive của hàng đợi chính (`cartograph-parse-queue`).
 
-Tạo Dead Letter Queue để giữ lại các job phân tích lỗi nhiều lần và hàng đợi chính (`cartograph-parse-queue`) có thời gian visibility timeout cùng redrive policy hợp lý.
-
-**Hướng dẫn**
-
-1. Truy cập [Amazon SQS Console](https://console.aws.amazon.com/sqs/v2/home) tại `<AWS_REGION>`.
-2. Nhấn **Create queue** để tạo DLQ trước:
-   - **Type:** `Standard`
-   - **Name:** `cartograph-parse-dlq`
-   - **Message retention period:** `14` ngày
-   - Nhấn **Create queue** và lưu lại **ARN**.
+1. Mở [Amazon SQS Console](https://console.aws.amazon.com/sqs/v2/home) tại `<AWS_REGION>` và nhấn **Create queue**.
+2. Tạo DLQ chọn **Type** `Standard`, **Name** `cartograph-parse-dlq`, **Message retention period** `14` ngày, sau đó sao chép **ARN**.
 
 ![overview](/images/Cartograph/5-Workshop/sqs-1.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-2.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-3.png)
 
-3. Nhấn **Create queue** tiếp cho hàng đợi chính:
+3. Nhấn **Create queue** lần nữa để tạo hàng đợi chính:
    - **Type:** `Standard`
    - **Name:** `cartograph-parse-queue`
-   - **Visibility timeout:** `5` phút (`300` giây — phải lớn hơn timeout của Lambda để tránh worker thứ hai nhận trùng job đang xử lý).
+   - **Visibility timeout:** `300` giây (`5` phút). Giá trị này phải lớn hơn timeout `240` giây của Lambda để SQS không giao lại message cho worker khác trong lúc worker đầu tiên vẫn đang parse.
    - **Message retention period:** `4` ngày (`345600` giây).
-   - Tại **Dead-letter queue**, chọn **Enabled**, trỏ về `cartograph-parse-dlq` và đặt **Maximum receives** bằng `3`.
-4. Nhấn **Create queue** và lưu **URL** cùng **ARN** của hàng đợi chính.
+   - **Dead-letter queue:** Bật **Enabled**, trỏ tới `cartograph-parse-dlq` và đặt **Maximum receives** bằng `3`.
+4. Tạo hàng đợi và lưu lại **URL** cùng **ARN**.
 
 ![overview](/images/Cartograph/5-Workshop/sqs-4.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-5.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-6.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-7.png)
 
-Hoặc tạo bằng AWS CLI:
+Các lệnh AWS CLI tương ứng:
 
 ```bash
 export SQS_DLQ_URL=$(aws sqs create-queue \
@@ -73,15 +65,9 @@ export SQS_QUEUE_ARN=$(aws sqs get-queue-attributes \
 
 ---
 
-### Bước 2 — Đóng gói mã nguồn Lambda worker
+### Bước 2 — Đóng gói Lambda worker bằng esbuild
 
-**Mục tiêu**
-
-Bundle `lambda/parse-worker.ts` thành gói CommonJS độc lập (`.lambda-out/index.js`) bằng script `esbuild` của dự án (`scripts/build-lambda.mjs`).
-
-**Hướng dẫn**
-
-Chạy từ thư mục gốc của repository Cartograph:
+Thay vì nén nguyên thư mục `node_modules` cồng kềnh, hãy dùng script `scripts/build-lambda.mjs` có sẵn trong repo. Script này tự động resolve path alias `@/*`, loại bỏ marker `server-only` của Next.js và xuất ra một file CommonJS duy nhất (`.lambda-out/index.js`) với hàm `index.handler`:
 
 ```bash
 pnpm lambda:build
@@ -90,27 +76,19 @@ zip -r ../lambda-parse-worker.zip index.js index.js.map
 cd ..
 ```
 
-*Lý do phải bundle:* `scripts/build-lambda.mjs` tự phân giải các đường dẫn alias `@/*`, loại bỏ module chỉ thị `server-only` của Next.js và đóng gói `typescript`, `parser/`, `lib/pipeline/run.ts` thành một entrypoint CommonJS duy nhất cho `node20` (`index.handler`).
-
-**Kiểm tra**
+Kiểm tra nhanh file `.lambda-out/index.js` và `lambda-parse-worker.zip` đã được tạo gọn trong giới hạn tải lên của Lambda:
 
 ```bash
 ls -lh .lambda-out/index.js lambda-parse-worker.zip
 ```
 
-Kết quả mong đợi: Tệp `.lambda-out/index.js` và `lambda-parse-worker.zip` được tạo thành công với dung lượng nhỏ gọn dưới giới hạn upload trực tiếp của Lambda.
-
 ---
 
 ### Bước 3 — Tạo IAM Execution Role cho Lambda
 
-**Mục tiêu**
+Worker cần quyền ghi log CloudWatch cơ bản, quyền nhận/xóa message từ `cartograph-parse-queue` và quyền đọc/ghi S3 giới hạn trong nhánh `tarballs/*` của bucket cache.
 
-Tạo IAM role cho `cartograph-parse-worker` với quyền ghi CloudWatch Logs, đọc/xóa message từ SQS và đọc/ghi cache tarball trên S3 theo nguyên tắc tối thiểu quyền hạn.
-
-**Hướng dẫn**
-
-1. Tạo tệp trust policy `lambda-trust-policy.json`:
+1. Lưu trust policy vào tệp `lambda-trust-policy.json`:
 
 ```json
 {
@@ -125,7 +103,7 @@ Tạo IAM role cho `cartograph-parse-worker` với quyền ghi CloudWatch Logs, 
 }
 ```
 
-2. Tạo inline policy `lambda-worker-policy.json` (thay `<AWS_REGION>`, `<ACCOUNT_ID>` và `<S3_CACHE_BUCKET>`):
+2. Lưu inline policy vào `lambda-worker-policy.json` (giữ các placeholder `<AWS_REGION>`, `<ACCOUNT_ID>`, `<S3_CACHE_BUCKET>` để thay thế bằng `sed`):
 
 ```json
 {
@@ -151,7 +129,7 @@ Tạo IAM role cho `cartograph-parse-worker` với quyền ghi CloudWatch Logs, 
 }
 ```
 
-3. Tạo role bằng AWS CLI (hoặc **IAM Console → Roles → Create role**):
+3. Tạo role `cartograph-lambda-worker-role` và gắn cả hai policy:
 
 ```bash
 aws iam create-role \
@@ -177,28 +155,24 @@ rm -f lambda-trust-policy.json lambda-worker-policy.json /tmp/lambda-worker-poli
 
 ---
 
-### Bước 4 — Triển khai Lambda function và gắn SQS trigger
+### Bước 4 — Triển khai Lambda function và gắn trigger SQS
 
-**Mục tiêu**
+Tạo function `cartograph-parse-worker` chạy `Node.js 20.x` trên kiến trúc `arm64`. Mức RAM `1024` MB giúp bước giải nén archive và parse AST chạy nhanh hơn, còn timeout `240` giây (`4` phút) đảm bảo luôn thấp hơn Visibility Timeout `300` giây của SQS.
 
-Tạo hàm `cartograph-parse-worker` trên `Node.js 20.x` (`arm64`), cấu hình biến môi trường và kết nối `cartograph-parse-queue` với chế độ **Report batch item failures**.
-
-**Hướng dẫn**
-
-1. Tạo Lambda function trên **AWS Lambda Console → Create function**
+1. Trong **AWS Lambda Console → Create function** (chọn Author from scratch), thiết lập:
    - **Function name:** `cartograph-parse-worker`
    - **Runtime:** `Node.js 20.x`
    - **Architecture:** `arm64`
    - **Execution role:** `cartograph-lambda-worker-role`
    - **Handler:** `index.handler`
-   - **Memory:** `1024` MB (khuyến nghị cho bước giải nén và phân tích AST)
-   - **Timeout:** `4` phút (`240` giây — nhỏ hơn Visibility Timeout `300` giây của SQS)
+   - **Memory:** `1024` MB
+   - **Timeout:** `240` giây (`4` phút)
 
 ![overview](/images/Cartograph/5-Workshop/lambda-1.png)
 ![overview](/images/Cartograph/5-Workshop/lambda-2.png)
 ![overview](/images/Cartograph/5-Workshop/lambda-3.png)
 
-hoặc AWS CLI:
+Hoặc deploy gói zip bằng AWS CLI:
 
 ```bash
 export LAMBDA_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/cartograph-lambda-worker-role"
@@ -215,16 +189,13 @@ aws lambda create-function \
   --region "$AWS_REGION"
 ```
 
-2. Cấu hình biến môi trường cho `cartograph-parse-worker` (**Configuration → Environment variables**):
-   - `NEXT_PUBLIC_SUPABASE_URL`: URL project Supabase
+2. Vào **Configuration → Environment variables** và khai báo:
+   - `NEXT_PUBLIC_SUPABASE_URL`: URL project Supabase của bạn
    - `SUPABASE_SECRET_KEY`: Service secret key của Supabase
    - `CARTOGRAPH_S3_CACHE_BUCKET`: `<S3_CACHE_BUCKET>` (từ mục `3.1`)
-   - *(Tùy chọn)* `GOOGLE_API_KEY`: Điền nếu muốn worker tự động phân loại vai trò bằng AI cho các file chưa khớp quy ước framework (`lib/pipeline/run.ts`).
+   - *(Tùy chọn)* `GOOGLE_API_KEY`: Bật thêm phân loại vai trò file bằng AI cho các file không khớp rule tất định (`lib/pipeline/run.ts`).
 
-3. Tạo SQS Event Source Mapping (**Add trigger → SQS** hoặc CLI):
-   - **SQS queue:** `cartograph-parse-queue`
-   - **Batch size:** `1` (khớp với thiết kế `lambda/parse-worker.ts` để một repo lớn không làm chậm các job khác)
-   - **Report batch item failures:** **Bật** (`--function-response-types ReportBatchItemFailures`, vì `processParseWorkerEvent` trả về `{ batchItemFailures }`)
+3. Vào **Add trigger → SQS**, chọn `cartograph-parse-queue`, đặt **Batch size** bằng `1` để một repo nặng không chặn repo khác, và bật **Report batch item failures** để `processParseWorkerEvent` trả về `{ batchItemFailures }` chính xác:
 
 ```bash
 aws lambda create-event-source-mapping \
@@ -235,15 +206,15 @@ aws lambda create-event-source-mapping \
   --region "$AWS_REGION"
 ```
 
-**Lưu các giá trị này**
+Lưu lại các giá trị dưới đây:
 
 | Giá trị | Mô tả |
 | --- | --- |
 | `ANALYSIS_SQS_QUEUE_URL` | `https://sqs.<AWS_REGION>.amazonaws.com/<ACCOUNT_ID>/cartograph-parse-queue` |
-| Tên hàm Lambda | `cartograph-parse-worker` |
+| Tên Lambda function | `cartograph-parse-worker` |
 | DLQ ARN | `arn:aws:sqs:<AWS_REGION>:<ACCOUNT_ID>:cartograph-parse-dlq` |
 
-**Kiểm tra**
+Kiểm tra function đã `Active` trên `arm64` và trigger SQS đang `Enabled` với `BatchSize: 1`:
 
 ```bash
 aws lambda get-function --function-name cartograph-parse-worker --region "$AWS_REGION" \
@@ -253,10 +224,6 @@ aws lambda list-event-source-mappings --function-name cartograph-parse-worker --
   --query "EventSourceMappings[0].{State:State,BatchSize:BatchSize,ResponseTypes:FunctionResponseTypes}"
 ```
 
-Kết quả mong đợi: Lambda có `State: Active`, `Arch: arm64`, và Event Source Mapping có `State: Enabled`, `BatchSize: 1`, `FunctionResponseTypes: ["ReportBatchItemFailures"]`.
-
-**Xử lý sự cố**
-
 {{% notice warning %}}
-Khi `lambda/parse-worker.ts` gặp payload lỗi hoặc lỗi tạm thời, worker trả `messageId` đó trong `batchItemFailures`. Luôn đảm bảo **Visibility Timeout (300s) > Lambda Timeout (240s)** để SQS không giao lại message khi lần chạy đầu chưa kết thúc.
+Khi `lambda/parse-worker.ts` gặp payload lỗi hoặc lỗi mạng tạm thời, worker trả về `messageId` thất bại trong `batchItemFailures`. Luôn giữ **Visibility Timeout (300s) > Lambda Timeout (240s)** để SQS không giao lại message khi lượt chạy trước chưa kết thúc.
 {{% /notice %}}

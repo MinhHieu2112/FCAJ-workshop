@@ -8,74 +8,68 @@ pre: " <b> 2.2. </b> "
 
 ### 1. Đặt vấn đề
 
-Các nhóm kỹ thuật hiện nay ngày càng triển khai nhiều mã nguồn được tạo qua các phiên làm việc với AI mà không ai đọc lại toàn bộ từ đầu đến cuối. Theo thời gian, repository tích tụ các cấu trúc phụ thuộc phức tạp: nhiều tầng barrel re-export, các module tiện ích có mức độ phụ thuộc chéo cao và các thành phần bị bỏ quên.
+Khi một dự án TypeScript hoặc JavaScript vượt quá vài chục file—đặc biệt là khi nhiều đoạn mã được tạo qua các phiên làm việc với AI—rất khó để một lập trình viên nhớ hết toàn bộ cấu trúc phụ thuộc. Để trả lời những câu hỏi cơ bản như file này import gì, sửa module này thì phần nào bị ảnh hưởng hay tại sao file A lại kéo theo file B, người đọc thường phải dò thủ công qua nhiều lớp re-export `index.ts`.
 
-Các hạn chế chính bao gồm:
-- **Khó nắm bắt cấu trúc khi quy mô tăng:** Việc tự trả lời các câu hỏi cấu trúc (*file này import gì, file nào phụ thuộc vào nó, thay đổi sẽ làm hỏng phần nào*) trở nên bất khả thi khi dự án vượt quá vài chục file.
-- **Bản đồ chỉ dựa trên AI thiếu độ tin cậy:** Việc giao toàn bộ repository cho LLM suy đoán cấu trúc thường sinh ra cạnh phụ thuộc giả hoặc bỏ sót import, không đủ tin cậy để làm cơ sở refactor.
-- **Thiếu ngữ cảnh dùng chung theo tổ chức:** Các sơ đồ phân tích cục bộ khó chia sẻ và đồng bộ; các thành viên mới cần một bản đồ phụ thuộc lưu trữ bền vững theo từng tổ chức thay vì tự phân tích lại từ đầu.
+Việc giao thẳng toàn bộ codebase cho LLM tóm tắt cũng không giải quyết được vấn đề. Nếu không có phân tích tĩnh làm nền, model rất dễ bỏ sót alias import hoặc tự suy ra các liên kết không có thật; một sơ đồ chỉ đúng phần lớn nhưng không biết sai ở đâu thì không thể dùng để refactor. Ngoài ra, sơ đồ tạo cục bộ trên máy cá nhân khó dùng chung khi thành viên mới tham gia vào dự án của nhóm.
 
 ---
 
 ### 2. Giải pháp
 
-**Cartograph** là nền tảng phân tích mã nguồn được xây dựng theo **nguyên tắc deterministic-first**: mọi node, cạnh phụ thuộc, vùng ảnh hưởng (blast radius) và đường đi ngắn nhất đều được trích xuất từ phân tích cú pháp tĩnh Abstract Syntax Tree (AST) bằng `ts-morph`, trong khi AI chỉ đóng vai trò giải thích và truy vấn dựa trên dữ liệu đồ thị đã được kiểm chứng.
+Cartograph dựng bản đồ phụ thuộc trực tiếp từ phân tích cú pháp tĩnh và chỉ dùng AI để giải thích hoặc trả lời câu hỏi dựa trên dữ liệu đồ thị đã kiểm chứng. Mọi node, cạnh phụ thuộc, vùng ảnh hưởng (blast radius) và đường đi ngắn nhất đều được tính từ mã nguồn thật thay vì để mô hình đoán.
 
-Các chức năng chính bao gồm:
-- **Phân tích AST tất định & báo cáo coverage:** Gói parser `ts-morph` độc lập quét các repository TypeScript/JavaScript công khai, phân giải relative import, `tsconfig` alias, monorepo workspace, ánh xạ ESM `.js` sang `.ts`, re-export, dynamic `import()`, `require()` và phân loại `type-only` edge, đồng thời báo cáo rõ tỷ lệ và lý do các import chưa phân giải được.
-- **Canvas đồ thị phụ thuộc tương tác:** Giao diện workspace 3 cột dùng React Flow (`@xyflow/react`) và `@dagrejs/dagre`, hỗ trợ gom thư mục tất định, nối cạnh theo từng dòng file, làm nổi bật khi chọn, tìm kiếm nhanh `⌘K` phía client và liên kết trực tiếp tới đúng dòng code trên GitHub (`commitHash#L{line}`).
-- **Tính toán đồ thị thuần túy & truy vết blast radius:** Tính toán tức thì phía client các chỉ số fan-in/fan-out, phát hiện chu trình, vùng ảnh hưởng N-hop và đường đi ngắn nhất bằng BFS (`A → … → B`).
-- **Framework adapters tách biệt:** Hỗ trợ các adapter cho Next.js, NestJS, React và Express nhằm phân loại vai trò file và trích xuất route cụ thể mà không làm lẫn logic framework vào lõi parser.
-- **Giải thích AI có kiểm chứng & LangGraph agent:** Giải thích file/thư mục và phân loại vai trò có lưu cache trên Supabase và theo dõi qua LangSmith, kết hợp với dịch vụ LangGraph deep agent (`cartograph-agent`) giới hạn trong 7 tool chỉ đọc và bộ đánh giá chống suy diễn đường dẫn file.
-- **Không gian làm việc đa tenant & xử lý bất đồng bộ trên AWS:** Phân quyền theo tổ chức bằng Clerk Organizations đồng bộ với Supabase PostgreSQL RLS, cùng pipeline tách tác vụ nặng sang SQS + Lambda worker và cache S3.
+Các chức năng chính:
+- **Parser TypeScript AST độc lập:** Quét các repository TypeScript/JavaScript công khai trên GitHub, phân giải relative import, `tsconfig` path alias (`extends` và `references`), monorepo workspace, ánh xạ ESM `.js` sang `.ts`, re-export, dynamic `import()`, `require()` và `type-only` import, đồng thời báo cáo rõ tỷ lệ và lý do các import chưa phân giải được.
+- **Giao diện khám phá đồ thị:** Gom thư mục tất định từ cấp sâu nhất lên trên rồi dựng bản đồ tương tác bằng React Flow (`@xyflow/react`) và `@dagrejs/dagre`, hỗ trợ mở rộng từng thư mục, tìm kiếm nhanh `⌘K` phía client và mở thẳng tới đúng dòng code trên GitHub (`commitHash#L{line}`).
+- **Tính toán đồ thị trực tiếp trên trình duyệt:** Tính fan-in/fan-out, phát hiện chu trình, vùng ảnh hưởng N-hop và đường đi ngắn nhất theo BFS (`A → … → B`) ngay trên dữ liệu đã tải.
+- **Tách riêng quy ước framework bằng adapter:** Tách logic nhận diện Next.js, NestJS, React và Express sang các adapter riêng để không làm rối lõi parser.
+- **Giải thích AI và agent Q&A có kiểm chứng:** Lưu cache phần giải thích và phân loại vai trò kèm trace trên LangSmith, kết hợp với dịch vụ LangGraph agent (`cartograph-agent`) chỉ được phép gọi 7 endpoint `/api/agent/*` chỉ đọc và có bước kiểm tra chống bịa đường dẫn file.
+- **Phân quyền theo tổ chức:** Quản lý workspace bằng Clerk Organizations và cô lập dữ liệu ở tầng PostgreSQL thông qua Supabase Row-Level Security (RLS).
 
 ---
 
 ### 3. Các công nghệ sử dụng
 
-- **Frontend & Web Runtime:** Next.js 16 (App Router, Server Actions), TypeScript 5, Tailwind CSS v4, React Flow (`@xyflow/react`) và `@dagrejs/dagre`.
-- **Phân tích mã nguồn tĩnh:** Gói parser AST độc lập dựa trên `ts-morph`, kèm kiểm tra ranh giới phụ thuộc (`parser/check-deps.ts`) và các framework adapter.
-- **AI & Điều phối Agent:** LangGraph (`cartograph-agent` đóng gói Docker `linux/arm64`), LangSmith (trace thực thi và bộ đánh giá eval), cùng client SDK của Gemini / OpenAI / Anthropic với phiên bản model cố định.
-- **Xác thực & Cơ sở dữ liệu:** Clerk (Organizations, session JWT claim, webhook) và Supabase PostgreSQL áp dụng Row-Level Security (RLS) kết hợp Supabase Realtime.
-- **Hạ tầng đám mây AWS:** Amazon ECS Fargate (ARM64), Amazon ECR, Application Load Balancer (ALB), AWS WAF, Amazon SQS, AWS Lambda, Amazon S3, Amazon DynamoDB, VPC Gateway Endpoint, IAM, SSM Parameter Store, AWS KMS, Amazon CloudWatch và AWS Budget.
-- **CI/CD & DevOps:** Multi-stage Docker build `linux/arm64`, GitHub Actions (QEMU/Buildx → Amazon ECR → ECS Fargate), Vercel và CodeRabbit.
+- **Frontend và web API:** Next.js 16 (App Router, Server Actions), TypeScript 5, Tailwind CSS v4, React Flow (`@xyflow/react`) và `@dagrejs/dagre`.
+- **Phân tích mã nguồn tĩnh:** Gói `parser/` độc lập dùng trực tiếp TypeScript Compiler API (`typescript`), có script kiểm tra ranh giới phụ thuộc (`parser/check-deps.ts`) và bộ framework adapter.
+- **AI và đánh giá:** LangGraph (`cartograph-agent` chạy trên Node.js), `deepagents`, LangSmith (tracing và offline eval) cùng client cố định phiên bản model cho Gemini, OpenAI và Anthropic.
+- **Xác thực và cơ sở dữ liệu:** Clerk (Organizations, JWT claim, webhook) và Supabase PostgreSQL áp dụng RLS cùng Supabase Realtime.
+- **Hạ tầng AWS và CI/CD:** Amazon ECS Fargate (`linux/arm64`), Amazon ECR, Application Load Balancer (ALB), AWS WAF, Amazon SQS, AWS Lambda, Amazon S3, Amazon DynamoDB, VPC Gateway Endpoint, IAM, SSM Parameter Store, AWS KMS, Amazon CloudWatch, AWS Budget, GitHub Actions và Vercel.
 
 ---
 
 ### 4. Kiến trúc hạ tầng
 
-Cartograph áp dụng kiến trúc lai tách biệt giữa frontend tương tác trên Vercel với tầng thực thi AI Agent container hóa và xử lý phân tích bất đồng bộ trong AWS VPC Multi-AZ:
+Cartograph tách phần web tương tác trên Vercel khỏi tác vụ phân tích mã nguồn nặng và dịch vụ streaming agent chạy trong VPC Multi-AZ trên AWS.
 
-- **Frontend (Vercel) & Dịch vụ ngoài:** Ứng dụng Next.js 16 trên Vercel giao tiếp với **Clerk** (xác thực, tổ chức, JWT), **Supabase** (PostgreSQL + RLS + Realtime) và **LangSmith** (trace), đồng thời proxy các request AI Agent kèm header `X-Internal-Secret` và `X-User-Id`.
-- **Tầng bảo vệ biên & Cân bằng tải:** **AWS WAF** lọc truy cập trực tiếp và giới hạn lưu lượng trước khi đưa traffic qua **Internet Gateway** vào **Application Load Balancer (ALB)** trải ngang hai Availability Zone.
-- **Tầng Compute (Public Subnet trên 2 AZ):** **Amazon ECS Fargate** (`linux/arm64`) chạy các task `cartograph-agent` tại AZ 1 và AZ 2 để phục vụ kết nối SSE streaming.
-- **Xử lý bất đồng bộ & Lưu trữ:** **Amazon SQS** đẩy tác vụ clone và phân tích mã nguồn nặng sang **AWS Lambda** worker (`lambda/parse-worker.ts`). **VPC Gateway Endpoint** kết nối nội bộ riêng tư tới **Amazon S3** (lưu tarball mã nguồn và JSON đồ thị AST) và **Amazon DynamoDB** (lưu metadata và checkpoint hội thoại LangGraph).
-- **Bảo mật & Giám sát:** **IAM**, **SSM Parameter Store** và **AWS KMS** quản lý quyền và bí mật; **Amazon CloudWatch** và **AWS Budget** giám sát vận hành và cảnh báo chi phí.
+Ứng dụng Next.js 16 trên Vercel xử lý đăng nhập Clerk, truy vấn Supabase (theo RLS) và gửi trace về LangSmith. Khi người dùng đặt câu hỏi trong Ask pane, Next.js ký một token HS256 ngắn hạn giới hạn đúng theo `analysis_id` và `org_id`, rồi chuyển tiếp request kèm header `X-Internal-Secret` và `X-User-Id` qua AWS WAF và Application Load Balancer (ALB) trải trên hai Availability Zone tới các task `cartograph-agent` chạy trên Amazon ECS Fargate (`linux/arm64`).
 
-Sơ đồ kiến trúc tổng thể:
+Để container Fargate không giữ trạng thái trong RAM khi chạy trên nhiều AZ, `cartograph-agent` lưu checkpoint hội thoại vào Amazon DynamoDB (khóa `thread_id` và `checkpoint_id`, tự hết hạn sau 30 ngày qua TTL). Các tác vụ clone và phân tích AST nặng được đẩy qua Amazon SQS cho AWS Lambda worker (`lambda/parse-worker.ts`), còn tarball mã nguồn được cache trên Amazon S3 và truy cập nội bộ qua VPC Gateway Endpoint.
 
-![Sơ đồ kiến trúc hệ thống Cartograph trên AWS](/images/Cartograph/Cartograph_architecture.png)
+![Sơ đồ kiến trúc hệ thống Cartograph trên AWS](/images/Cartograph/2-Proposal/Cartograph_architecture.png)
 
 ---
 
 ### 5. Chi phí dự kiến
 
-Kiến trúc hệ thống được thiết kế theo hướng kiểm soát chi phí vận hành trong phạm vi AWS Free Tier và AWS Credits:
-![Estimated cost](/images/Cartograph/Cartograph_cost.png)
-- **Tối ưu compute với `linux/arm64`:** Đóng gói `cartograph-agent` và web runtime theo kiến trúc `linux/arm64` để tận dụng hiệu năng/chi phí của AWS Graviton trên ECS Fargate và AWS Lambda.
-- **Kết nối lưu trữ nội bộ không qua NAT Gateway:** Sử dụng **VPC Gateway Endpoint** cho Amazon S3 và DynamoDB giúp truy xuất dữ liệu qua mạng nội bộ AWS mà không phát sinh phí theo giờ và phí lưu lượng của NAT Gateway.
-- **Xử lý theo sự kiện (event-driven):** Tách tác vụ phân tích AST sang **Amazon SQS + AWS Lambda** giúp chỉ tính phí theo từng lượt thực thi thay vì duy trì máy chủ cấu hình cao chạy liên tục.
-- **Cache đa tầng:** Cache tarball repository trên Amazon S3, LRU context cache trong bộ nhớ phía server và cache giải thích AI trên Supabase giúp giảm tải gọi GitHub, giảm truy vấn lặp lại lên CSDL và tránh gọi lại LLM trùng lặp.
-- **Giám sát ngân sách:** Tích hợp **AWS Budget** cảnh báo chi phí và **Amazon CloudWatch** theo dõi tài nguyên sử dụng.
+Theo biểu đồ AWS Cost Explorer ghi nhận trong tháng 12/2026 khi thử nghiệm và triển khai, tổng chi phí AWS thực tế là **$10.64**:
+
+![Chi phí ước tính trên AWS](/images/Cartograph/2-Proposal/Cartograph_cost.png)
+
+Phần lớn chi phí đến từ các thành phần mạng và cân bằng tải chạy thường trực: Elastic Load Balancing ($4.12), VPC ($2.85), Amazon ECS ($2.22) và AWS WAF ($1.17), trong khi Amazon ECR và Amazon S3 đều ở mức $0.00.
+
+Để giữ chi phí ở mức thấp, hệ thống áp dụng một số lựa chọn thực tế:
+- **Đóng gói `linux/arm64`:** Cả `cartograph-web`, `cartograph-agent` và Lambda worker đều chạy kiến trúc `arm64` để tận dụng đơn giá AWS Graviton.
+- **Dùng VPC Gateway Endpoint cho S3 và DynamoDB:** Truy cập dữ liệu nội bộ qua mạng AWS mà không cần dựng NAT Gateway tốn phí theo giờ.
+- **SQS + Lambda kết hợp cache nhiều tầng:** Tác vụ phân tích nặng chỉ chạy theo sự kiện khi có yêu cầu thay vì giữ máy chủ chạy liên tục; song song đó, cache tarball trên S3, LRU cache phía server và cache câu trả lời AI trên Supabase giúp tránh tải lại GitHub, giảm truy vấn lặp lên DB và không gọi model trùng lặp.
 
 ---
 
 ### 6. Demo
 
-Ứng dụng thực tế đã được triển khai hoàn chỉnh trên môi trường production và sẵn sàng truy cập trải nghiệm:
+Ứng dụng đã được triển khai trực tuyến:
 
-- Đường dẫn ứng dụng thực tế (Production App): [https://cartograph-web.vercel.app/](https://cartograph-web.vercel.app/)
+- Đường dẫn ứng dụng thực tế: [https://cartograph-web.vercel.app/](https://cartograph-web.vercel.app/)
 
-Hình ảnh minh họa chức năng hệ thống:
-
-![Dashboard phân tích](/images/Cartograph/Cartograph_demo.png)
+Ảnh minh họa giao diện:
+![Giao diện phân tích phụ thuộc Cartograph](/images/Cartograph/2-Proposal/Cartograph_demo.png)

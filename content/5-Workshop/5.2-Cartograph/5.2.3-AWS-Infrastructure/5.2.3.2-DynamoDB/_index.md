@@ -6,42 +6,33 @@ chapter: false
 pre: " <b> 3.2. </b> "
 ---
 
-When `cartograph-agent` runs across multiple ECS Fargate tasks behind an Application Load Balancer, storing conversation memory inside container RAM breaks follow-up questions whenever the ALB routes the next turn to another container. `DynamoDBCheckpointSaver` (`cartograph-agent/src/agent/dynamodb-checkpointer.ts`) persists LangGraph thread checkpoints and pending writes in Amazon DynamoDB.
+Once `cartograph-agent` scales beyond a single ECS Fargate container behind an ALB, keeping conversation history in process memory breaks follow-up questions the moment a request lands on a different task. `DynamoDBCheckpointSaver` (`cartograph-agent/src/agent/dynamodb-checkpointer.ts`) solves this by persisting LangGraph thread checkpoints and pending writes in Amazon DynamoDB.
 
 ---
 
 ### Step 1 — Create the checkpoints table
 
-**Objective**
-
-Provision the DynamoDB table matching the exact Partition Key and Sort Key expected by `DynamoDBCheckpointSaver`.
-
-**Instructions**
-
-1. Open the [Amazon DynamoDB Console](https://console.aws.amazon.com/dynamodbv2/home) in `<AWS_REGION>`.
-2. Choose **Tables → Create table**.
+Open the [Amazon DynamoDB Console](https://console.aws.amazon.com/dynamodbv2/home) in `<AWS_REGION>` and go to **Tables → Create table**.
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-1.png)
 
-3. Configure table keys matching `cartograph-agent/src/agent/dynamodb-checkpointer.ts`:
+1. Match the exact table name and key schema hardcoded in `cartograph-agent/src/agent/dynamodb-checkpointer.ts`:
    - **Table name:** `cartograph-checkpoints`
    - **Partition key:** `thread_id` (Type: `String`)
    - **Sort key:** `checkpoint_id` (Type: `String`)
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-2.png)
 
-4. Under **Table settings**, select **Customize settings**:
-   - **Capacity mode:** `On-demand` (avoids fixed provisioned capacity charges during workshop testing).
-   - **Encryption at rest:** Keep **Owned by Amazon DynamoDB** (default encryption).
+2. Under **Table settings**, pick **Customize settings**, set **Capacity mode** to **On-demand** so you pay per request instead of fixed provisioned capacity, and keep **Owned by Amazon DynamoDB** for encryption at rest.
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-3.png)
 ![overview](/images/Cartograph/5-Workshop/dynamo-4.png)
 
-5. Click **Create table** and wait until status becomes **Active**.
+3. Click **Create table** and wait for its status to change to **Active**.
 
 ![overview](/images/Cartograph/5-Workshop/dynamo-5.png)
 
-Or create the table via AWS CLI:
+You can also create the table from the CLI:
 
 ```bash
 export DDB_TABLE_NAME="cartograph-checkpoints"
@@ -60,21 +51,15 @@ aws dynamodb create-table \
 
 ---
 
-### Step 2 — Enable Time to Live (TTL)
+### Step 2 — Turn on Time to Live (TTL)
 
-**Objective**
-
-Configure DynamoDB TTL so expired conversation checkpoints are purged automatically without extra charges.
-
-**Instructions**
+`DynamoDBCheckpointSaver` stamps every checkpoint item with an expiration timestamp (`ttl` in Unix epoch seconds, defaulting to 30 days via `DYNAMODB_CHECKPOINT_TTL_DAYS`). Turning on DynamoDB TTL lets AWS expire stale agent threads automatically at no write cost.
 
 1. Open `cartograph-checkpoints` in the DynamoDB Console.
-2. Go to the **Additional settings** tab and find **Time to Live (TTL)**.
-3. Click **Turn on**.
-4. Enter **TTL attribute name:** `ttl` (matching `DynamoDBCheckpointSaver`, which writes Unix epoch seconds defaulting to 30 days via `DYNAMODB_CHECKPOINT_TTL_DAYS`).
-5. Click **Turn on TTL**.
+2. Under **Additional settings**, locate **Time to Live (TTL)** and click **Turn on**.
+3. Set **TTL attribute name** to `ttl` and confirm **Turn on TTL**.
 
-Or via AWS CLI:
+Or enable it via AWS CLI:
 
 ```bash
 aws dynamodb update-time-to-live \
@@ -83,14 +68,14 @@ aws dynamodb update-time-to-live \
   --region "$AWS_REGION"
 ```
 
-**Save these values**
+Save the table name and ARN for the ECS Task Role policy and Task Definition:
 
 | Value | Description |
 | --- | --- |
 | `DYNAMODB_CHECKPOINTS_TABLE` | `cartograph-checkpoints` |
 | Table ARN | `arn:aws:dynamodb:<AWS_REGION>:<ACCOUNT_ID>:table/cartograph-checkpoints` |
 
-**Verification**
+Verify that the table is `ACTIVE`, uses `PAY_PER_REQUEST`, and defines `thread_id` (`HASH`) and `checkpoint_id` (`RANGE`):
 
 ```bash
 aws dynamodb describe-table \
@@ -99,10 +84,6 @@ aws dynamodb describe-table \
   --query "Table.{Name:TableName,Status:TableStatus,KeySchema:KeySchema,Billing:BillingModeSummary.BillingMode}"
 ```
 
-Expected result: `TableStatus` is `ACTIVE`, `KeySchema` shows `thread_id` (`HASH`) and `checkpoint_id` (`RANGE`), and `Billing` is `PAY_PER_REQUEST`.
-
-**Troubleshooting**
-
 {{% notice tip %}}
-`DynamoDBCheckpointSaver` stores checkpoints under `c#<checkpoint_ns>#<checkpoint_id>` and pending writes under `w#<checkpoint_ns>#<checkpoint_id>#<task_id>#<padded_idx>`. If the key names differ even by casing (for example `threadId` instead of `thread_id`), every `PutCheckpoint` and `Query` call from the agent will fail with `ValidationException`.
+`DynamoDBCheckpointSaver` formats sort keys as `c#<checkpoint_ns>#<checkpoint_id>` for checkpoints and `w#<checkpoint_ns>#<checkpoint_id>#<task_id>#<padded_idx>` for pending writes. Key names are case-sensitive—using `threadId` instead of `thread_id` causes `PutCheckpoint` and `Query` requests to fail with `ValidationException`.
 {{% /notice %}}

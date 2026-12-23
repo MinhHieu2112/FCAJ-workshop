@@ -6,26 +6,18 @@ chapter: false
 pre: " <b> 3.3. </b> "
 ---
 
-Because cloning, decompressing, and AST-parsing repositories can exceed Next.js serverless request budgets (`MAX_RUN_DURATION_MS = 4 * 60 * 1000` in `lib/pipeline/run.ts`), Cartograph offloads analysis execution through **Amazon SQS** (`lib/pipeline/dispatch.ts`) to an **AWS Lambda** worker (`lambda/parse-worker.ts`).
+Downloading, decompressing, and parsing a TypeScript repository can easily exceed serverless HTTP request timeouts (`MAX_RUN_DURATION_MS = 4 * 60 * 1000` in `lib/pipeline/run.ts`). Cartograph decouples ingestion from the API route by pushing analysis jobs onto **Amazon SQS** (`lib/pipeline/dispatch.ts`) and processing them in an **AWS Lambda** worker (`lambda/parse-worker.ts`).
 
-The worker reads `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` to write stage transitions and parsed `files`, `edges`, `routes`, and `coverage` into Supabase, and optionally reads/writes tarball archives in `CARTOGRAPH_S3_CACHE_BUCKET`.
+The worker needs `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` to write progress transitions and AST results into Supabase, plus `CARTOGRAPH_S3_CACHE_BUCKET` to read and populate commit-SHA tarball caches.
 
 ---
 
-### Step 1 — Create the Dead Letter Queue (DLQ) and main SQS queue
+### Step 1 — Create the Dead Letter Queue and main SQS queue
 
-**Objective**
+Create the Dead Letter Queue (`cartograph-parse-dlq`) first so you already have its ARN when configuring the redrive policy on the main queue (`cartograph-parse-queue`).
 
-Create a Dead Letter Queue to capture repeatedly failing parse jobs and a main queue (`cartograph-parse-queue`) with an appropriate visibility timeout and redrive policy.
-
-**Instructions**
-
-1. Open the [Amazon SQS Console](https://console.aws.amazon.com/sqs/v2/home) in `<AWS_REGION>`.
-2. Click **Create queue** to create the DLQ first:
-   - **Type:** `Standard`
-   - **Name:** `cartograph-parse-dlq`
-   - **Message retention period:** `14` days
-   - Click **Create queue** and copy its **ARN**.
+1. Open the [Amazon SQS Console](https://console.aws.amazon.com/sqs/v2/home) in `<AWS_REGION>` and click **Create queue**.
+2. Create the DLQ with **Type** `Standard`, **Name** `cartograph-parse-dlq`, and **Message retention period** `14` days, then copy its **ARN**.
 
 ![overview](/images/Cartograph/5-Workshop/sqs-1.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-2.png)
@@ -34,17 +26,17 @@ Create a Dead Letter Queue to capture repeatedly failing parse jobs and a main q
 3. Click **Create queue** again for the main queue:
    - **Type:** `Standard`
    - **Name:** `cartograph-parse-queue`
-   - **Visibility timeout:** `5` minutes (`300` seconds — must exceed the Lambda function timeout so a second worker never picks up an active job mid-parse).
+   - **Visibility timeout:** `300` seconds (`5` minutes). Keeping this above the 240-second Lambda timeout ensures SQS does not re-deliver a message to a second worker while the first invocation is still parsing.
    - **Message retention period:** `4` days (`345600` seconds).
-   - Under **Dead-letter queue**, select **Enabled**, choose `cartograph-parse-dlq`, and set **Maximum receives** to `3`.
-4. Click **Create queue** and copy the main queue **URL** and **ARN**.
+   - **Dead-letter queue:** Enabled, pointing to `cartograph-parse-dlq` with **Maximum receives** set to `3`.
+4. Create the queue and save its **URL** and **ARN**.
 
 ![overview](/images/Cartograph/5-Workshop/sqs-4.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-5.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-6.png)
 ![overview](/images/Cartograph/5-Workshop/sqs-7.png)
 
-Or create both queues via AWS CLI:
+The equivalent AWS CLI setup:
 
 ```bash
 export SQS_DLQ_URL=$(aws sqs create-queue \
@@ -73,15 +65,9 @@ export SQS_QUEUE_ARN=$(aws sqs get-queue-attributes \
 
 ---
 
-### Step 2 — Bundle the Lambda worker package
+### Step 2 — Bundle the Lambda worker with esbuild
 
-**Objective**
-
-Bundle `lambda/parse-worker.ts` into a self-contained CommonJS deployment archive (`.lambda-out/index.js`) using the project's `esbuild` script (`scripts/build-lambda.mjs`).
-
-**Instructions**
-
-From the root of the Cartograph repository:
+Instead of uploading raw TypeScript or the entire `node_modules` tree, Cartograph provides `scripts/build-lambda.mjs`. Running the build resolves `@/*` path aliases, strips Next.js `server-only` imports, and emits a single `node20` CommonJS bundle (`.lambda-out/index.js`) exposing `index.handler`:
 
 ```bash
 pnpm lambda:build
@@ -90,27 +76,19 @@ zip -r ../lambda-parse-worker.zip index.js index.js.map
 cd ..
 ```
 
-*Why bundle instead of raw upload:* `scripts/build-lambda.mjs` resolves `@/*` TypeScript path aliases, strips Next.js `server-only` markers, and bundles `typescript`, `parser/`, and `lib/pipeline/run.ts` into a single `node20` CJS entry point (`index.handler`).
-
-**Verification**
+Verify both artifacts exist and stay comfortably within Lambda's package limits:
 
 ```bash
 ls -lh .lambda-out/index.js lambda-parse-worker.zip
 ```
 
-Expected result: `.lambda-out/index.js` and `lambda-parse-worker.zip` exist and are sized well under Lambda's direct upload/unzipped deployment limits.
-
 ---
 
 ### Step 3 — Create the Lambda execution role
 
-**Objective**
+The worker needs basic CloudWatch Logs access, permission to poll and delete messages from `cartograph-parse-queue`, and read/write permissions scoped strictly to the `tarballs/*` prefix inside your S3 cache bucket.
 
-Create an IAM role for `cartograph-parse-worker` with CloudWatch Logs permissions, SQS polling permissions, and scoped S3 tarball cache access.
-
-**Instructions**
-
-1. Create a trust policy file `lambda-trust-policy.json`:
+1. Save the trust policy as `lambda-trust-policy.json`:
 
 ```json
 {
@@ -125,7 +103,7 @@ Create an IAM role for `cartograph-parse-worker` with CloudWatch Logs permission
 }
 ```
 
-2. Create a least-privilege inline permissions policy `lambda-worker-policy.json` (replace `<AWS_REGION>`, `<ACCOUNT_ID>`, and `<S3_CACHE_BUCKET>`):
+2. Save the inline permissions policy as `lambda-worker-policy.json` (with placeholders `<AWS_REGION>`, `<ACCOUNT_ID>`, and `<S3_CACHE_BUCKET>`):
 
 ```json
 {
@@ -151,7 +129,7 @@ Create an IAM role for `cartograph-parse-worker` with CloudWatch Logs permission
 }
 ```
 
-3. Create the role via AWS CLI (or **IAM Console → Roles → Create role**):
+3. Create `cartograph-lambda-worker-role` and attach both policies:
 
 ```bash
 aws iam create-role \
@@ -177,26 +155,24 @@ rm -f lambda-trust-policy.json lambda-worker-policy.json /tmp/lambda-worker-poli
 
 ---
 
-### Step 4 — Deploy the Lambda function and SQS trigger
+### Step 4 — Deploy the Lambda function and wire the SQS trigger
 
-**Objective**
+Create `cartograph-parse-worker` using `Node.js 20.x` on `arm64`. We give the function `1024` MB of memory so AST parsing and tarball extraction finish quickly, and cap timeout at `240` seconds (`4` minutes) to stay well under the `300`-second SQS Visibility Timeout.
 
-Create `cartograph-parse-worker` on Node.js 20 (`arm64`), set runtime environment variables, and connect `cartograph-parse-queue` with **Report batch item failures** enabled.
-
-**Instructions**
-
-1. Create the Lambda function via **AWS Lambda Console → Create function** (Author from scratch) or AWS CLI:
+1. In **AWS Lambda Console → Create function** (Author from scratch), configure:
    - **Function name:** `cartograph-parse-worker`
    - **Runtime:** `Node.js 20.x`
    - **Architecture:** `arm64`
    - **Execution role:** `cartograph-lambda-worker-role`
    - **Handler:** `index.handler`
-   - **Memory:** `1024` MB (recommended for AST parsing and archive extraction)
-   - **Timeout:** `4` minutes (`240` seconds — stays below the `300`s SQS Visibility Timeout)
+   - **Memory:** `1024` MB
+   - **Timeout:** `240` seconds (`4` minutes)
 
 ![overview](/images/Cartograph/5-Workshop/lambda-1.png)
 ![overview](/images/Cartograph/5-Workshop/lambda-2.png)
 ![overview](/images/Cartograph/5-Workshop/lambda-3.png)
+
+Or deploy the ZIP bundle via CLI:
 
 ```bash
 export LAMBDA_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/cartograph-lambda-worker-role"
@@ -213,16 +189,13 @@ aws lambda create-function \
   --region "$AWS_REGION"
 ```
 
-2. Configure environment variables on `cartograph-parse-worker` (**Configuration → Environment variables**):
+2. Under **Configuration → Environment variables**, set:
    - `NEXT_PUBLIC_SUPABASE_URL`: Your Supabase project URL
    - `SUPABASE_SECRET_KEY`: Your Supabase service secret key
    - `CARTOGRAPH_S3_CACHE_BUCKET`: `<S3_CACHE_BUCKET>` (from Module `3.1`)
-   - *(Optional)* `GOOGLE_API_KEY`: Set if you want the worker to run AI role classification for unmatched files during parsing (`lib/pipeline/run.ts`).
+   - *(Optional)* `GOOGLE_API_KEY`: Enables AI role classification for files that do not match deterministic heuristics (`lib/pipeline/run.ts`).
 
-3. Attach the SQS Event Source Mapping (**Add trigger → SQS** or CLI):
-   - **SQS queue:** `cartograph-parse-queue`
-   - **Batch size:** `1` (matching `lambda/parse-worker.ts` design so one heavy repository does not block another)
-   - **Report batch item failures:** **Checked / Enabled** (`--function-response-types ReportBatchItemFailures`, because `processParseWorkerEvent` returns `{ batchItemFailures }`)
+3. Under **Add trigger → SQS**, bind `cartograph-parse-queue` with **Batch size** set to `1`—one large repository should not stall another—and check **Report batch item failures** so `processParseWorkerEvent` can return `{ batchItemFailures }` cleanly:
 
 ```bash
 aws lambda create-event-source-mapping \
@@ -233,7 +206,7 @@ aws lambda create-event-source-mapping \
   --region "$AWS_REGION"
 ```
 
-**Save these values**
+Save these identifiers before moving on:
 
 | Value | Description |
 | --- | --- |
@@ -241,9 +214,7 @@ aws lambda create-event-source-mapping \
 | Lambda function name | `cartograph-parse-worker` |
 | DLQ ARN | `arn:aws:sqs:<AWS_REGION>:<ACCOUNT_ID>:cartograph-parse-dlq` |
 
-**Verification**
-
-Send a malformed test message to confirm SQS invokes the Lambda worker and logs the validation error (use a unique test or purge it afterward so it does not stay in the DLQ):
+Confirm the function is `Active` on `arm64` and the SQS mapping is `Enabled` with `BatchSize: 1`:
 
 ```bash
 aws lambda get-function --function-name cartograph-parse-worker --region "$AWS_REGION" \
@@ -253,10 +224,6 @@ aws lambda list-event-source-mappings --function-name cartograph-parse-worker --
   --query "EventSourceMappings[0].{State:State,BatchSize:BatchSize,ResponseTypes:FunctionResponseTypes}"
 ```
 
-Expected result: Lambda `State` is `Active`, `Arch` is `arm64`, and the event source mapping shows `State: Enabled`, `BatchSize: 1`, and `FunctionResponseTypes: ["ReportBatchItemFailures"]`.
-
-**Troubleshooting**
-
 {{% notice warning %}}
-If `lambda/parse-worker.ts` encounters an invalid SQS payload or transient error, it returns that `messageId` in `batchItemFailures`. Ensure **Visibility Timeout (300s) > Lambda Timeout (240s)**; otherwise SQS will re-deliver a message while the first invocation is still running.
+When `lambda/parse-worker.ts` rejects a malformed payload or hits a transient error, it returns the failed `messageId` inside `batchItemFailures`. Always keep **Visibility Timeout (300s) > Lambda Timeout (240s)** so SQS waits for the invocation to finish before re-queuing.
 {{% /notice %}}

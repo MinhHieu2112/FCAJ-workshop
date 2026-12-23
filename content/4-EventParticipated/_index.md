@@ -46,7 +46,7 @@ During my internship, I participated in six events. Each one was a memorable exp
 
 &emsp;**Date & Time:** August 22, 2026  
 
-&emsp;**Recording:** [AWS FCAJ Community Day (YouTube)](https://www.youtube.com/watch?v=25BbjYNwewk)
+&emsp;**Location:** 26th Floor, Bitexco Financial Tower, 2 Hai Trieu Street, Sai Gon Ward, Ho Chi Minh City, Vietnam
 
 &emsp;**Role:** Attendee  
 
@@ -57,7 +57,7 @@ During my internship, I participated in six events. Each one was a memorable exp
 
 &emsp;**Date & Time:** October 24, 2026  
 
-&emsp;**Recording:** [First Cloud AI Journey: Weekly Meet Up 24/10 (YouTube)](https://www.youtube.com/watch?v=dJiP5890kTg)
+&emsp;**Location:** 26th Floor, Bitexco Financial Tower, 2 Hai Trieu Street, Sai Gon Ward, Ho Chi Minh City, Vietnam
 
 &emsp;**Role:** Attendee  
 
@@ -66,6 +66,6 @@ During my internship, I participated in six events. Each one was a memorable exp
 ### [Event 6](4.6-Event-6/)  
 &emsp;**Event Name:** AWS Re:Invent Watch and Build Party  
 
-&emsp;**Recording:** [AWS Re:Invent Watch and Build Party (YouTube)](https://www.youtube.com/watch?v=khOaNuF2U58)
+&emsp;**Location:** 26th Floor, Bitexco Financial Tower, 2 Hai Trieu Street, Sai Gon Ward, Ho Chi Minh City, Vietnam
 
 &emsp;**Role:** Attendee  

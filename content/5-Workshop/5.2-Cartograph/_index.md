@@ -6,9 +6,9 @@ chapter: false
 pre: " <b> 5.2. </b> "
 ---
 
-#### Overview
+This workshop walks through deploying **Cartograph**, a codebase dependency mapper and AI Q&A app split across **Next.js 16 (Vercel or standalone Docker)**, **Supabase (PostgreSQL + RLS + Realtime)**, **Clerk**, and **AWS** (`Amazon S3`, `Amazon DynamoDB`, `Amazon SQS`, `AWS Lambda`, `Amazon ECR`, `Amazon ECS Fargate ARM64`, `Application Load Balancer`, and `GitHub Actions`).
 
-In this hands-on workshop, you will provision the AWS infrastructure and deploy **Cartograph**, a codebase dependency mapper and AI Q&A platform running a decoupled hybrid architecture across **Next.js 16 (Vercel / standalone Docker)**, **Supabase (PostgreSQL + RLS + Realtime)**, **Clerk**, and **AWS** (`Amazon S3`, `Amazon DynamoDB`, `Amazon SQS`, `AWS Lambda`, `Amazon ECR`, `Amazon ECS Fargate ARM64`, `Application Load Balancer`, and `GitHub Actions`).
+Instead of treating AWS as an abstract diagram, we will provision each service in dependency order, hook up the CI/CD pipeline, connect the Next.js frontend, run four end-to-end checks, and tear everything down cleanly afterward.
 
 #### Workshop modules
 

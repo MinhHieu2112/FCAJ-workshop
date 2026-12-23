@@ -6,9 +6,9 @@ chapter: false
 pre: " <b> 5.2. </b> "
 ---
 
-#### Tổng quan
+Bài thực hành này hướng dẫn từng bước triển khai **Cartograph** — ứng dụng lập bản đồ phụ thuộc mã nguồn và hỏi đáp codebase chạy trên kiến trúc tách biệt giữa **Next.js 16 (Vercel hoặc Docker độc lập)**, **Supabase (PostgreSQL + RLS + Realtime)**, **Clerk** và **AWS** (`Amazon S3`, `Amazon DynamoDB`, `Amazon SQS`, `AWS Lambda`, `Amazon ECR`, `Amazon ECS Fargate ARM64`, `Application Load Balancer` và `GitHub Actions`).
 
-Trong bài thực hành này, bạn sẽ khởi tạo hạ tầng AWS và triển khai hệ thống **Cartograph** — nền tảng lập bản đồ phụ thuộc mã nguồn và hỏi đáp codebase bằng AI chạy trên kiến trúc lai tách biệt giữa **Next.js 16 (Vercel / Docker độc lập)**, **Supabase (PostgreSQL + RLS + Realtime)**, **Clerk** và **AWS** (`Amazon S3`, `Amazon DynamoDB`, `Amazon SQS`, `AWS Lambda`, `Amazon ECR`, `Amazon ECS Fargate ARM64`, `Application Load Balancer` và `GitHub Actions`).
+Thay vì chỉ dừng ở mức mô tả kiến trúc, chúng ta sẽ đi lần lượt từ việc khởi tạo từng dịch vụ AWS theo đúng thứ tự phụ thuộc, cấu hình pipeline CI/CD, kết nối frontend Next.js, chạy 4 bài kiểm thử toàn trình và dọn dẹp tài nguyên khi hoàn tất.
 
 #### Nội dung bài lab
 
